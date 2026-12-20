@@ -5,6 +5,7 @@
 <title>Ferrum</title>
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
+<script src="/i18n.js"></script>
 <style>
 html, body { overflow: hidden; user-select: none; }
 body {
@@ -407,6 +408,7 @@ function favicon(t) {
 window.ferrum = {
   render(s) {
     S = s;
+    if (s.i18n) setI18n(s.i18n);
     applyTheme();
     if ((pointerIsDown && !resizingSidebar) || drag || (renaming && document.activeElement && document.activeElement.tagName === 'INPUT')) {
       pendingRender = true;
@@ -448,13 +450,13 @@ function drawBmBar() {
   setHTML(bar, items.map((b) => b.folder
     ? `<button class="bmi" data-bmfolder="${b.id}" title="${esc(b.title)}">${icon('folder')}<span>${esc(b.title)}</span></button>`
     : `<button class="bmi" data-bmurl="${esc(b.url)}" title="${esc(b.title)}&#10;${esc(b.url)}">${icon('globe')}<span>${esc(b.title || hostOf(b.url))}</span></button>`
-  ).join('') + '<div class="grow"></div>' + `<button class="bmi" data-act="bookmarks" title="Gérer les favoris (Ctrl+Maj+O)">${icon('bookmark')}</button>`);
+  ).join('') + '<div class="grow"></div>' + `<button class="bmi" data-act="bookmarks" title="${esc(t('shell.manage_bookmarks'))}">${icon('bookmark')}</button>`);
 }
 
 const winCtl = () => S.fullscreen ? '' : `<div class="winctl">
-  <button data-win="min" title="Réduire">${icon('min')}</button>
-  <button data-win="max" title="${S.window.maximized ? 'Restaurer' : 'Agrandir'}">${icon(S.window.maximized ? 'restore' : 'max')}</button>
-  <button data-win="close" class="close" title="Fermer">${icon('close')}</button></div>`;
+  <button data-win="min" title="${esc(t('shell.minimize'))}">${icon('min')}</button>
+  <button data-win="max" title="${esc(S.window.maximized ? t('shell.restore') : t('shell.maximize'))}">${icon(S.window.maximized ? 'restore' : 'max')}</button>
+  <button data-win="close" class="close" title="${esc(t('shell.close_win'))}">${icon('close')}</button></div>`;
 
 function activeTabId() {
   const p = S.panes[S.focused_pane];
@@ -501,29 +503,30 @@ function drawSidebar() {
   firstRenderDone = true;
 
   setHTML($('#top'), top
-    ? `<button class="ib" data-act="toggle_sidebar" title="${icons ? 'Afficher les titres' : 'Icônes seulement'}">${icon('side')}</button>`
+    ? `<button class="ib" data-act="toggle_sidebar" title="${esc(icons ? t('shell.sidebar_show_titles') : t('shell.sidebar_icons_only'))}">${icon('side')}</button>`
     : icons
-      ? `<button class="ib" data-act="toggle_sidebar" title="Barre latérale">${icon('side')}</button>`
-      : `<button class="ib" data-act="toggle_sidebar" title="Réduire en icônes">${icon('side')}</button><div class="grow" data-drag></div>
-         <button class="ib" data-act="command_palette" title="Commandes">${icon('search')}</button>`);
+      ? `<button class="ib" data-act="toggle_sidebar" title="${esc(t('shell.sidebar_toggle'))}">${icon('side')}</button>`
+      : `<button class="ib" data-act="toggle_sidebar" title="${esc(t('shell.sidebar_collapse'))}">${icon('side')}</button><div class="grow" data-drag></div>
+         <button class="ib" data-act="command_palette" title="${esc(t('shell.commands'))}">${icon('search')}</button>`);
 
   const pinned = S.tabs.filter((t) => t.pinned);
   setHTML($('#essentials'), pinned.map((t) => `
     <div class="ess ${t.id === active ? 'active' : ''} ${t.loaded ? '' : 'sleeping'}" data-tab="${t.id}" title="${esc(t.title)}">
       ${favicon(t)}${t.pane != null && split ? '<span class="dot"></span>' : ''}</div>`).join(''));
+  $('#pinzone').textContent = t('shell.pin_drop');
   $('#pinzone').classList.toggle('show', pinned.length === 0 && !icons && !top);
 
   const compactNew = icons || top;
-  setHTML($('#newtab'), compactNew ? icon('plus') : `${icon('plus')}<span>Nouvel onglet</span><kbd>${esc(S.keys.new_tab)}</kbd>`);
-  $('#newtab').title = compactNew ? `Nouvel onglet (${S.keys.new_tab})` : '';
+  setHTML($('#newtab'), compactNew ? icon('plus') : `${icon('plus')}<span>${esc(t('shell.new_tab'))}</span><kbd>${esc(S.keys.new_tab)}</kbd>`);
+  $('#newtab').title = compactNew ? `${t('shell.new_tab')} (${S.keys.new_tab})` : '';
 
   const tabsIn = (fid) => S.tabs.filter((t) => !t.pinned && (t.folder ?? null) === fid);
   const hasActive = (fid) => tabsIn(fid).some((t) => t.pane != null) || S.folders.filter((f) => f.parent === fid).some((f) => hasActive(f.id));
   const countIn = (fid) => tabsIn(fid).length + S.folders.filter((f) => f.parent === fid).reduce((a, f) => a + countIn(f.id), 0);
 
-  const closeBtn = (t) => icons
-    ? `<button class="xc" data-close="${t.id}" title="Fermer l'onglet">${icon('x')}</button>`
-    : `<button class="ib x" data-close="${t.id}" title="Fermer l'onglet">${icon('x')}</button>`;
+  const closeBtn = (tab) => icons
+    ? `<button class="xc" data-close="${tab.id}" title="${esc(t('shell.close_tab'))}">${icon('x')}</button>`
+    : `<button class="ib x" data-close="${tab.id}" title="${esc(t('shell.close_tab'))}">${icon('x')}</button>`;
   const plainTab = (t, fc) => {
     const enterCls = newTabs.has(t.id) ? ' entering' : '';
     return icons
@@ -538,9 +541,9 @@ function drawSidebar() {
   const groupBlock = () => {
     const tabs = groupIds.map((id) => S.tabs.find((t) => t.id === id)).filter(Boolean);
     const layoutIcon = { cols: 'cols', rows: 'rows', grid: 'grid', main: 'main' }[S.layout] || 'cols';
-    return `<div class="sgroup${sgEntering ? ' entering' : ''}" title="Vue fractionnée">
-      ${icons ? '' : `<div class="sghead"><span class="ficon">${icon(layoutIcon)}</span><span class="fname">Vue fractionnée</span>
-        <button class="ib" style="width:22px;height:22px" data-act="split_unsplit" title="Séparer">${icon('x')}</button></div>`}
+    return `<div class="sgroup${sgEntering ? ' entering' : ''}" title="${esc(t('shell.split_view'))}">
+      ${icons ? '' : `<div class="sghead"><span class="ficon">${icon(layoutIcon)}</span><span class="fname">${esc(t('shell.split_view'))}</span>
+        <button class="ib" style="width:22px;height:22px" data-act="split_unsplit" title="${esc(t('shell.split_separate'))}">${icon('x')}</button></div>`}
       ${tabs.map((t) => plainTab(t)).join('')}</div>`;
   };
   const tabRow = (t, fc) => {
@@ -561,8 +564,8 @@ function drawSidebar() {
     const head = renaming === f.id
       ? `<input id="rename" value="${esc(f.name)}" data-fid="${f.id}">`
       : `<span class="fname">${esc(f.name)}</span><span class="count">${countIn(f.id) || ''}</span>
-         <span class="acts"><button class="ib" style="width:22px;height:22px" data-fnew="${f.id}" title="Nouvel onglet ici">${icon('plus')}</button>
-         <button class="ib" style="width:22px;height:22px" data-fmenu="${f.id}" title="Options">${icon('dots')}</button></span>`;
+         <span class="acts"><button class="ib" style="width:22px;height:22px" data-fnew="${f.id}" title="${esc(t('shell.new_tab_here'))}">${icon('plus')}</button>
+         <button class="ib" style="width:22px;height:22px" data-fmenu="${f.id}" title="${esc(t('shell.options'))}">${icon('dots')}</button></span>`;
     return `
     <div class="folder ${f.collapsed ? 'collapsed' : ''} ${hasActive(f.id) ? 'hasactive' : ''}${openedFolders.has(f.id) ? ' opening' : ''}" data-folder="${f.id}" style="--fc:${esc(fc)}">
       <div class="fhead" data-fhead="${f.id}">${icon('chev', 'chev')}<span class="ficon">${icon(f.icon || 'folder')}</span>${head}</div>
@@ -581,9 +584,9 @@ function drawSidebar() {
   const pane = S.panes[S.focused_pane];
   const ab = S.adblock;
   const blocked = pane ? pane.blocked : 0;
-  const shieldTitle = ab.building ? 'Mise à jour des listes…' : !ab.enabled ? 'Bloqueur désactivé' : pane && pane.adblock_off ? 'Bloqueur désactivé sur ce site' : `${blocked} élément(s) bloqué(s) sur cette page`;
+  const shieldTitle = ab.building ? t('shell.ab_updating') : !ab.enabled ? t('shell.ab_disabled') : pane && pane.adblock_off ? t('shell.ab_site_off') : t('shell.ab_blocked_count', { count: blocked });
   const shieldOff = !ab.enabled || (pane && pane.adblock_off);
-  const layoutNames = { cols: 'colonnes', rows: 'lignes', grid: 'grille', main: 'principal et pile' };
+  const layoutNames = { cols: t('layout.cols'), rows: t('layout.rows'), grid: t('layout.grid'), main: t('layout.main') };
   const layoutIcon = { cols: 'cols', rows: 'rows', grid: 'grid', main: 'main' }[S.layout] || 'cols';
   const exts = S.extensions.filter((e) => e.enabled);
   const fb = (attrs, ic, title, extra = '') => `<button class="fb" ${attrs} title="${esc(title)}">${ic}${extra}</button>`;
@@ -591,15 +594,15 @@ function drawSidebar() {
     blocked && !shieldOff && !icons ? `<span class="num">${blocked > 999 ? '999+' : blocked}</span>` : '');
   const pinfo = S.profile || { name: 'Personnel', color: '#7ea6e0', icon: 'home' };
   const pbtn = S.private
-    ? `<button class="pbadge" data-profilemenu title="Navigation privée">${`<span class="pdot">${icon('incognito')}</span><span class="plab">Privée</span>`}</button>`
-    : `<button class="pbadge" data-profilemenu title="Profil : ${esc(pinfo.name)}"><span class="pdot" style="background:${esc(pinfo.color)}">${icon(pinfo.icon || 'user')}</span></button>`;
+    ? `<button class="pbadge" data-profilemenu title="${esc(t('page.private_suffix'))}"><span class="pdot">${icon('incognito')}</span><span class="plab">${esc(t('shell.private_badge'))}</span></button>`
+    : `<button class="pbadge" data-profilemenu title="${esc(t('shell.profile_tip', { name: pinfo.name }))}"><span class="pdot" style="background:${esc(pinfo.color)}">${icon(pinfo.icon || 'user')}</span></button>`;
   setHTML($('#footer'), (icons
-    ? fb('data-extmenu', icon('puzzle'), 'Extensions') + shield
+    ? fb('data-extmenu', icon('puzzle'), t('shell.extensions')) + shield
     : `<div id="exts">${exts.slice(0, top ? 3 : 5).map((e) => fb(`data-ext="${esc(e.id)}"`, e.icon ? `<img src="${e.icon}" alt="">` : icon('puzzle'), e.name)).join('')}
-         ${fb('data-extmenu', icon('puzzle'), 'Extensions')}</div>` + shield)
+         ${fb('data-extmenu', icon('puzzle'), t('shell.extensions'))}</div>` + shield)
     + pbtn
-    + fb('data-act="cycle_layout"', icon(layoutIcon), `Disposition des panneaux : ${layoutNames[S.layout] || S.layout}`)
-    + fb('data-act="settings"', icon('gear'), 'Paramètres')
+    + fb('data-act="cycle_layout"', icon(layoutIcon), t('shell.layout_tip', { name: layoutNames[S.layout] || S.layout }))
+    + fb('data-act="settings"', icon('gear'), t('shell.settings'))
     + (top ? winCtl() : ''));
 }
 
@@ -626,15 +629,15 @@ function drawPanes() {
       const insecure = p.url.startsWith('http://');
       const tb = S.toolbar_h > 0 ? `
         <div class="toolbar" data-drag data-pane="${i}">
-          <button class="ib" data-pnav="back" data-i="${i}" ${p.can_back ? '' : 'disabled'} title="Précédent">${icon('back')}</button>
-          <button class="ib" data-pnav="forward" data-i="${i}" ${p.can_fwd ? '' : 'disabled'} title="Suivant">${icon('fwd')}</button>
-          <button class="ib" data-pnav="${p.loading ? 'stop' : 'reload'}" data-i="${i}" title="${p.loading ? 'Arrêter' : 'Recharger'}">${icon(p.loading ? 'stop' : 'reload')}</button>
+          <button class="ib" data-pnav="back" data-i="${i}" ${p.can_back ? '' : 'disabled'} title="${esc(t('shell.back'))}">${icon('back')}</button>
+          <button class="ib" data-pnav="forward" data-i="${i}" ${p.can_fwd ? '' : 'disabled'} title="${esc(t('shell.forward'))}">${icon('fwd')}</button>
+          <button class="ib" data-pnav="${p.loading ? 'stop' : 'reload'}" data-i="${i}" title="${esc(p.loading ? t('shell.stop') : t('shell.reload'))}">${icon(p.loading ? 'stop' : 'reload')}</button>
           <div class="url ${showToast ? 'toast' : ''}" data-editurl="${i}">${insecure ? icon('warn') : ''}<span class="t">${urlText}</span></div>
-          ${p.store_id ? `<button class="pill" data-store="${esc(p.store_id)}">${icon('download')}Ajouter à Ferrum</button>` : ''}
-          ${p.url.startsWith('http') ? `<button class="ib bm ${p.bookmarked ? 'on' : ''}" data-bookmark data-i="${i}" title="${p.bookmarked ? 'Modifier le favori (Ctrl+D)' : 'Ajouter aux favoris (Ctrl+D)'}">${icon(p.bookmarked ? 'bookmark_fill' : 'bookmark')}</button>` : ''}
-          ${p.url.startsWith('http') ? `<button class="ib shield ${p.adblock_off || !S.adblock.enabled ? 'off' : ''}" data-shield data-i="${i}" title="Bloqueur">${icon(p.adblock_off || !S.adblock.enabled ? 'shieldoff' : 'shield')}${p.blocked && !p.adblock_off ? `<span class="num">${p.blocked > 999 ? '999+' : p.blocked}</span>` : ''}</button>` : ''}
-          ${S.panes.length < 4 ? `<button class="ib" data-act="split_new" title="Nouveau panneau">${icon('split')}</button>` : ''}
-          ${multi ? `<button class="ib" data-closepane="${i}" title="Fermer le panneau">${icon('x')}</button>` : ''}
+          ${p.store_id ? `<button class="pill" data-store="${esc(p.store_id)}">${icon('download')}${esc(t('shell.add_to_ferrum'))}</button>` : ''}
+          ${p.url.startsWith('http') ? `<button class="ib bm ${p.bookmarked ? 'on' : ''}" data-bookmark data-i="${i}" title="${esc(p.bookmarked ? t('shell.bm_edit_tip') : t('shell.bm_add_tip'))}">${icon(p.bookmarked ? 'bookmark_fill' : 'bookmark')}</button>` : ''}
+          ${p.url.startsWith('http') ? `<button class="ib shield ${p.adblock_off || !S.adblock.enabled ? 'off' : ''}" data-shield data-i="${i}" title="${esc(t('shell.blocker'))}">${icon(p.adblock_off || !S.adblock.enabled ? 'shieldoff' : 'shield')}${p.blocked && !p.adblock_off ? `<span class="num">${p.blocked > 999 ? '999+' : p.blocked}</span>` : ''}</button>` : ''}
+          ${S.panes.length < 4 ? `<button class="ib" data-act="split_new" title="${esc(t('shell.new_pane'))}">${icon('split')}</button>` : ''}
+          ${multi ? `<button class="ib" data-closepane="${i}" title="${esc(t('shell.close_pane'))}">${icon('x')}</button>` : ''}
           ${i === ctlPane ? winCtl() : ''}
         </div>` : '';
       html += `<div class="frame ${p.focused ? 'focused' : ''} ${multi ? 'multi' : ''}" data-pane="${i}"
@@ -643,7 +646,7 @@ function drawPanes() {
     if (S.home) {
       const f = S.home_frame;
       const tb = S.toolbar_h > 0 ? `<div class="toolbar" data-drag>
-          <div class="homebar" data-act="new_tab">${icon('search')}<span>Rechercher ou saisir une adresse</span></div>
+          <div class="homebar" data-act="new_tab">${icon('search')}<span>${esc(t('shell.search_placeholder'))}</span></div>
           ${!S.window.strip && !topBar ? winCtl() : ''}</div>` : '';
       html += `<div class="frame focused" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">${tb}</div>`;
     }
@@ -653,11 +656,11 @@ function drawPanes() {
       html += `<div class="frame dt-frame" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px">
         <div class="dt-head">
           ${icon('devtools')}
-          <span class="dtt">Outils de développement${S.devtools.title ? ' — ' + esc(S.devtools.title) : ''}</span>
-          <button class="ib ${dock === 'bottom' ? 'on' : ''}" data-dtdock="bottom" title="Ancrer en bas">${icon('dock_bottom')}</button>
-          <button class="ib ${dock === 'right' ? 'on' : ''}" data-dtdock="right" title="Ancrer à droite">${icon('dock_right')}</button>
-          <button class="ib" data-dtundock title="Ouvrir dans une fenêtre séparée">${icon('split')}</button>
-          <button class="ib" data-dtclose title="Fermer (Ctrl+Maj+I)">${icon('x')}</button>
+          <span class="dtt">${esc(t('shell.devtools_title'))}${S.devtools.title ? ' — ' + esc(S.devtools.title) : ''}</span>
+          <button class="ib ${dock === 'bottom' ? 'on' : ''}" data-dtdock="bottom" title="${esc(t('shell.dock_bottom'))}">${icon('dock_bottom')}</button>
+          <button class="ib ${dock === 'right' ? 'on' : ''}" data-dtdock="right" title="${esc(t('shell.dock_right'))}">${icon('dock_right')}</button>
+          <button class="ib" data-dtundock title="${esc(t('shell.undock'))}">${icon('split')}</button>
+          <button class="ib" data-dtclose title="${esc(t('common.close'))} (Ctrl+Shift+I)">${icon('x')}</button>
         </div>
       </div>`;
     }
@@ -707,66 +710,66 @@ function openMenu(x, y, items, w = 230, anchor = null) {
 const item = (label, ic, ui, extra = {}) => ({ label, icon: ic, ui, ...extra });
 
 function tabMenu(id, x, y) {
-  const t = S.tabs.find((t) => t.id === id);
-  if (!t) return;
+  const tab = S.tabs.find((x) => x.id === id);
+  if (!tab) return;
   const items = [
-    item('Ouvrir à côté', 'split', { cmd: 'split_tab', id }, { kbd: 'Ctrl+clic' }),
-    item(t.pinned ? 'Désépingler' : 'Épingler', 'pin', { cmd: 'pin', id }),
-    item('Dupliquer', 'dup', { cmd: 'duplicate', id }),
-    item("Copier l'adresse", 'copy', { cmd: 'copy_text', text: t.url }),
+    item(t('shell.menu_split'), 'split', { cmd: 'split_tab', id }, { kbd: 'Ctrl+click' }),
+    item(tab.pinned ? t('shell.menu_unpin') : t('shell.menu_pin'), 'pin', { cmd: 'pin', id }),
+    item(t('shell.menu_duplicate'), 'dup', { cmd: 'duplicate', id }),
+    item(t('shell.menu_copy_url'), 'copy', { cmd: 'copy_text', text: tab.url }),
   ];
-  if (t.loaded) items.push(item(t.muted ? 'Réactiver le son' : 'Couper le son', t.muted ? 'vol' : 'mute', { cmd: 'mute', id }));
-  if (t.loaded && t.pane == null) items.push(item('Endormir', 'moon', { cmd: 'sleep', id }));
-  items.push({ sep: true }, { heading: 'Déplacer vers' });
-  for (const f of S.folders) if (f.id !== t.folder) items.push(item(f.name, f.icon || 'folder', { cmd: 'move_tab', id, before: null, folder: f.id, pinned: false }, { color: f.color }));
-  items.push(item('Nouveau dossier', 'plus', { cmd: 'new_folder', with_tab: id }));
-  if (t.folder != null) items.push(item('Hors des dossiers', 'x', { cmd: 'move_tab', id, before: null, folder: null, pinned: false }));
-  items.push({ sep: true }, item('Fermer', 'x', { cmd: 'close_tab', id }, { kbd: 'Ctrl+W', danger: true }));
+  if (tab.loaded) items.push(item(tab.muted ? t('shell.menu_unmute') : t('shell.menu_mute'), tab.muted ? 'vol' : 'mute', { cmd: 'mute', id }));
+  if (tab.loaded && tab.pane == null) items.push(item(t('shell.menu_sleep'), 'moon', { cmd: 'sleep', id }));
+  items.push({ sep: true }, { heading: t('shell.menu_move_to') });
+  for (const f of S.folders) if (f.id !== tab.folder) items.push(item(f.name, f.icon || 'folder', { cmd: 'move_tab', id, before: null, folder: f.id, pinned: false }, { color: f.color }));
+  items.push(item(t('common.new_folder'), 'plus', { cmd: 'new_folder', with_tab: id }));
+  if (tab.folder != null) items.push(item(t('shell.menu_outside_folders'), 'x', { cmd: 'move_tab', id, before: null, folder: null, pinned: false }));
+  items.push({ sep: true }, item(t('common.close'), 'x', { cmd: 'close_tab', id }, { kbd: 'Ctrl+W', danger: true }));
   openMenu(x, y, items);
 }
 
 function folderMenu(id, x, y) {
-  const f = S.folders.find((f) => f.id === id);
+  const f = S.folders.find((x) => x.id === id);
   if (!f) return;
   openMenu(x, y, [
-    item('Nouvel onglet ici', 'plus', { cmd: 'folder_new_tab', id }),
-    item('Ouvrir côte à côte', 'grid', { cmd: 'folder_split', id }),
-    item('Renommer', 'edit', { cmd: 'rename_start', id }),
-    item('Sous-dossier', 'folder', { cmd: 'new_folder', parent: id }),
-    { heading: 'Couleur' },
+    item(t('shell.new_tab_here'), 'plus', { cmd: 'folder_new_tab', id }),
+    item(t('shell.menu_open_split'), 'grid', { cmd: 'folder_split', id }),
+    item(t('common.rename'), 'edit', { cmd: 'rename_start', id }),
+    item(t('shell.menu_subfolder'), 'folder', { cmd: 'new_folder', parent: id }),
+    { heading: t('shell.menu_color') },
     { swatches: COLORS, ui: { cmd: 'folder_color', id }, key: 'color' },
-    { heading: 'Icône' },
+    { heading: t('shell.menu_icon') },
     { icons: FOLDER_ICONS, ui: { cmd: 'folder_icon', id }, key: 'icon' },
     { sep: true },
-    item('Supprimer le dossier', 'trash', { cmd: 'delete_folder', id, close_tabs: false }),
-    item('Supprimer avec ses onglets', 'trash', { cmd: 'delete_folder', id, close_tabs: true }, { danger: true }),
+    item(t('shell.menu_del_folder'), 'trash', { cmd: 'delete_folder', id, close_tabs: false }),
+    item(t('shell.menu_del_folder_tabs'), 'trash', { cmd: 'delete_folder', id, close_tabs: true }, { danger: true }),
   ], 240);
 }
 
 function treeMenu(x, y) {
   const m = S.sidebar.setting;
   openMenu(x, y, [
-    item('Nouvel onglet', 'plus', { cmd: 'new_tab' }, { kbd: S.keys.new_tab }),
-    item('Nouveau dossier', 'folder', { cmd: 'new_folder' }),
+    item(t('shell.new_tab'), 'plus', { cmd: 'new_tab' }, { kbd: S.keys.new_tab }),
+    item(t('common.new_folder'), 'folder', { cmd: 'new_folder' }),
     { sep: true },
-    { heading: 'Barre latérale' },
-    item('Complète', m === 'full' ? 'side' : '', { cmd: 'sidebar_mode', mode: 'full' }, { checked: m === 'full' }),
-    item('Icônes seulement', '', { cmd: 'sidebar_mode', mode: 'icons' }, { checked: m === 'icons' }),
-    item('Masquée', '', { cmd: 'sidebar_mode', mode: 'hidden' }, { checked: m === 'hidden' }),
+    { heading: t('shell.menu_sidebar') },
+    item(t('shell.sidebar_full'), m === 'full' ? 'side' : '', { cmd: 'sidebar_mode', mode: 'full' }, { checked: m === 'full' }),
+    item(t('shell.sidebar_icons_only'), '', { cmd: 'sidebar_mode', mode: 'icons' }, { checked: m === 'icons' }),
+    item(t('shell.sidebar_hidden'), '', { cmd: 'sidebar_mode', mode: 'hidden' }, { checked: m === 'hidden' }),
     { sep: true },
-    item('Mode compact', 'compact', { cmd: 'action', name: 'toggle_compact' }, { checked: S.compact }),
-    item('Barre de favoris', 'bookmark', { cmd: 'action', name: 'toggle_bookmarks_bar' }, { checked: !!S.bm_bar }),
+    item(t('shell.menu_compact'), 'compact', { cmd: 'action', name: 'toggle_compact' }, { checked: S.compact }),
+    item(t('shell.menu_bm_bar'), 'bookmark', { cmd: 'action', name: 'toggle_bookmarks_bar' }, { checked: !!S.bm_bar }),
     { sep: true },
-    item('Favoris', 'bookmark_fill', { cmd: 'action', name: 'bookmarks' }, { kbd: 'Ctrl+Maj+O' }),
-    item('Historique', 'history', { cmd: 'action', name: 'history' }, { kbd: 'Ctrl+H' }),
-    item('Nouvelle fenêtre privée', 'incognito', { cmd: 'action', name: 'new_private_window' }, { kbd: 'Ctrl+Maj+N' }),
+    item(t('shell.menu_bookmarks'), 'bookmark_fill', { cmd: 'action', name: 'bookmarks' }, { kbd: 'Ctrl+Shift+O' }),
+    item(t('shell.menu_history'), 'history', { cmd: 'action', name: 'history' }, { kbd: 'Ctrl+H' }),
+    item(t('shell.menu_private'), 'incognito', { cmd: 'action', name: 'new_private_window' }, { kbd: 'Ctrl+Shift+N' }),
   ]);
 }
 
 function extMenu(x, y) {
   const items = S.extensions.map((e) => item(e.name, '', { cmd: 'ext_popup', id: e.id, x, above: y - 4 }, { img: e.icon, muted: !e.enabled }));
   if (items.length) items.push({ sep: true });
-  items.push(item('Gérer les extensions', 'puzzle', { cmd: 'action', name: 'extensions' }));
+  items.push(item(t('shell.menu_manage_ext'), 'puzzle', { cmd: 'action', name: 'extensions' }));
   items.push(item('Chrome Web Store', 'globe', { cmd: 'open_url', url: 'https://chromewebstore.google.com' }));
   openMenu(x, y, items, 250, { above: y });
 }

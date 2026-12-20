@@ -6,6 +6,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
+<script src="/i18n.js"></script>
 <style>
 html, body { overflow: hidden; }
 #bg { position: fixed; inset: -40px; background-size: cover; background-position: center; z-index: 0; }
@@ -50,8 +51,8 @@ body.private #priv { display: flex; }
   <div id="clock"></div>
   <div id="greet"></div>
   <div id="priv">
-    <div class="ph"><span id="privic"></span><span>Navigation privée</span></div>
-    <p>L'historique, les cookies, le cache et la session de cette fenêtre sont supprimés automatiquement à sa fermeture.</p>
+    <div class="ph"><span id="privic"></span><span id="privtitle">Navigation privée</span></div>
+    <p id="privdesc">L'historique, les cookies, le cache et la session de cette fenêtre sont supprimés automatiquement à sa fermeture.</p>
   </div>
   <form id="f"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="q" autocomplete="off" placeholder="Rechercher ou saisir une adresse"></form>
   <div id="dial"></div>
@@ -71,10 +72,14 @@ function cssBackground(v) {
 }
 
 window.ferrumHello = (d) => {
+  if (d.i18n) setI18n(d.i18n);
+  document.title = t('page.newtab');
   const r = document.documentElement.style;
   for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
   document.body.classList.toggle('private', !!d.private);
   $('#privic').innerHTML = icon('incognito');
+  $('#privtitle').textContent = t('newtab.private_title');
+  $('#privdesc').textContent = t('newtab.private_desc');
   const n = d.newtab;
   const hasImg = !!(n.background || '').trim();
   $('#bg').style.backgroundImage = cssBackground(n.background);
@@ -86,7 +91,7 @@ window.ferrumHello = (d) => {
   $('#greet').textContent = n.greeting || '';
   $('#greet').style.display = n.greeting ? '' : 'none';
   $('#f').style.display = n.show_search ? '' : 'none';
-  $('#q').placeholder = `Rechercher avec ${d.search_name} ou saisir une adresse`;
+  $('#q').placeholder = t('newtab.search_with', { engine: d.search_name });
   $('#dial').style.display = n.show_dial ? '' : 'none';
   $('#dial').innerHTML = d.speed_dial.map((s) => {
     let host = '';
@@ -94,8 +99,9 @@ window.ferrumHello = (d) => {
     const letter = esc((s.title || '?')[0].toUpperCase());
     return `<a class="d" href="${esc(s.url)}"><div class="ic"><img src="https://${esc(host)}/favicon.ico" onerror="this.replaceWith(document.createTextNode('${letter}'))"></div><span>${esc(s.title)}</span></a>`;
   }).join('');
+  tick();
 };
-const tick = () => { $('#clock').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+const tick = () => { $('#clock').textContent = new Date().toLocaleTimeString(fmtLocale(), { hour: '2-digit', minute: '2-digit' }); };
 tick(); setInterval(tick, 5000);
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#q').value.trim(); if (v) send('search', { input: v }); });
 send('hello');

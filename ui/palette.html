@@ -5,6 +5,7 @@
 <title>Ferrum</title>
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
+<script src="/i18n.js"></script>
 <style>
 html, body { overflow: hidden; background: var(--surface); user-select: none; }
 body { border: 1px solid var(--border); height: 100vh; }
@@ -143,6 +144,7 @@ function reportSize(el) { requestAnimationFrame(() => send('size', { h: Math.cei
 window.palette = {
   open(p) {
     P = p;
+    if (p.i18n) setI18n(p.i18n);
     const r = document.documentElement.style;
     for (const [k, v] of Object.entries(p.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
     $('#userchrome').textContent = p.user_chrome || '';
@@ -153,7 +155,9 @@ window.palette = {
     show('addr');
     hist = [];
     bms = [];
-    $('#mode').textContent = MODES[p.mode] || '';
+    $('#q').placeholder = t('palette.placeholder');
+    const modes = { current: '', new: t('palette.mode_new'), split: t('palette.mode_split'), command: t('palette.mode_command') };
+    $('#mode').textContent = modes[p.mode] || '';
     const q = $('#q');
     q.value = p.mode === 'command' ? '>' : p.mode === 'current' ? p.current : '';
     setTimeout(() => { q.focus(); q.select(); }, 0);
@@ -211,40 +215,40 @@ $('#menu').addEventListener('mousemove', (e) => {
 // ---------------------------------------------------------------- bloqueur
 function openAdblock(p) {
   const el = $('#ab');
-  const fmt = (n) => Number(n).toLocaleString('fr-FR');
+  const fmt = (n) => Number(n).toLocaleString(fmtLocale());
   const items = p.items || [];
   const exs = p.exceptions || [];
   const isAllowed = (it) => exs.some((x) => x.domain === it.domain && (!x.kind || x.kind === it.kind));
   let body;
-  if (!p.web) body = `<div class="muted">Pas de bloqueur sur les pages internes.</div>`;
+  if (!p.web) body = `<div class="muted">${esc(t('palette.ab_internal'))}</div>`;
   else {
     const itemsHtml = items.length
-      ? `<div class="abhead">Éléments bloqués (${items.length})</div><div class="ablist">${items.map((it, i) => {
+      ? `<div class="abhead">${esc(t('palette.ab_blocked_items', { count: items.length }))}</div><div class="ablist">${items.map((it, i) => {
           const allowed = !it.by_extension && isAllowed(it);
-          const meta = [it.source || 'Bloqueur intégré', it.rule].filter(Boolean).join(' · ');
+          const meta = [it.source || t('shell.blocker'), it.rule].filter(Boolean).join(' · ');
           const action = it.by_extension
-            ? `<button class="btn" data-abext="${i}" title="Géré par une extension Chrome MV3">Extension</button>`
-            : `<button class="btn ${allowed ? 'allowed' : ''}" data-aballow="${i}">${allowed ? 'Rebloquer' : 'Autoriser'}</button>`;
+            ? `<button class="btn" data-abext="${i}" title="${esc(t('palette.ab_extension_tip'))}">${esc(t('palette.ab_extension'))}</button>`
+            : `<button class="btn ${allowed ? 'allowed' : ''}" data-aballow="${i}">${esc(allowed ? t('palette.ab_reblock') : t('palette.ab_allow'))}</button>`;
           return `<div class="abitem" title="${esc(it.url)}">
             <div class="info">
               <div class="dom"><span>${esc(it.domain || it.url)}</span><span class="pill">${esc(it.kind || 'other')}</span>${it.count > 1 ? `<span class="pill">×${it.count}</span>` : ''}</div>
               <div class="rule" title="${esc(meta)}">${esc(meta)}</div>
             </div>${action}</div>`;
         }).join('')}</div>`
-      : `<div class="muted" style="border-top:1px solid var(--border);padding-top:8px">Aucun élément bloqué sur cette page pour le moment.</div>`;
+      : `<div class="muted" style="border-top:1px solid var(--border);padding-top:8px">${esc(t('palette.ab_none'))}</div>`;
     const exHtml = exs.length
-      ? `<div class="abhead">Autorisés sur ce site</div><div class="exlist">${exs.map((x, i) => `<span class="exchip">${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<button data-abrev="${i}" title="Retirer l'exception">×</button></span>`).join('')}</div>`
+      ? `<div class="abhead">${esc(t('palette.ab_allowed_site'))}</div><div class="exlist">${exs.map((x, i) => `<span class="exchip">${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<button data-abrev="${i}" title="${esc(t('palette.ab_revoke_tip'))}">×</button></span>`).join('')}</div>`
       : '';
     body = `
     <div><div class="host">${esc(p.host)}</div>
-      <div class="muted">${!p.enabled ? 'Bloqueur désactivé' : !p.ready ? (p.building ? 'Téléchargement des listes…' : 'Listes non chargées') : !p.site_on ? 'Désactivé sur ce site' : 'Publicités et traqueurs bloqués'}</div></div>
-    <div class="big"><b>${p.site_on && p.enabled ? fmt(p.page) : '–'}</b><span class="muted">sur cette page · ${fmt(p.total)} au total</span></div>
-    <label class="row"><span>Actif sur ce site</span><span class="switch"><input type="checkbox" id="siteon" ${p.site_on ? 'checked' : ''} ${p.enabled ? '' : 'disabled'}><span></span></span></label>
+      <div class="muted">${esc(!p.enabled ? t('palette.ab_disabled') : !p.ready ? (p.building ? t('palette.ab_downloading') : t('palette.ab_not_loaded')) : !p.site_on ? t('palette.ab_site_off') : t('palette.ab_active'))}</div></div>
+    <div class="big"><b>${p.site_on && p.enabled ? fmt(p.page) : '–'}</b><span class="muted">${esc(t('palette.ab_page_total', { total: fmt(p.total) }))}</span></div>
+    <label class="row"><span>${esc(t('palette.ab_site_toggle'))}</span><span class="switch"><input type="checkbox" id="siteon" ${p.site_on ? 'checked' : ''} ${p.enabled ? '' : 'disabled'}><span></span></span></label>
     ${exHtml}${itemsHtml}`;
   }
   el.innerHTML = body + `
-    <label class="row"><span>Bloqueur activé</span><span class="switch"><input type="checkbox" id="allon" ${p.enabled ? 'checked' : ''}><span></span></span></label>
-    <div class="links"><button class="btn" id="abset">Réglages</button><button class="btn" id="abreload">Recharger</button></div>`;
+    <label class="row"><span>${esc(t('palette.ab_global_toggle'))}</span><span class="switch"><input type="checkbox" id="allon" ${p.enabled ? 'checked' : ''}><span></span></span></label>
+    <div class="links"><button class="btn" id="abset">${esc(t('palette.ab_settings'))}</button><button class="btn" id="abreload">${esc(t('common.reload'))}</button></div>`;
   show('ab');
   reportSize(el);
   const so = $('#siteon');
@@ -279,7 +283,7 @@ function openAdblock(p) {
 // ---------------------------------------------------------------- favori (Ctrl+D)
 function openBookmark(p) {
   const el = $('#bm');
-  const opts = [`<option value="" ${p.parent == null ? 'selected' : ''}>Racine</option>`];
+  const opts = [`<option value="" ${p.parent == null ? 'selected' : ''}>${esc(t('common.root'))}</option>`];
   const walk = (parent, depth) => {
     for (const f of (p.folders || []).filter((x) => (x.parent ?? null) === parent)) {
       opts.push(`<option value="${f.id}" ${p.parent === f.id ? 'selected' : ''}>${'  '.repeat(depth)}${esc(f.title)}</option>`);
@@ -288,13 +292,13 @@ function openBookmark(p) {
   };
   walk(null, 0);
   el.innerHTML = `
-    <h3>${icon('bookmark_fill')}Favori enregistré</h3>
-    <label>Titre<input type="text" id="bmtitle" value="${esc(p.title)}"></label>
-    <label>Dossier<select id="bmfolder">${opts.join('')}<option value="__new__">+ Nouveau dossier…</option></select></label>
-    <div class="newf" id="bmnewrow"><input type="text" id="bmnewname" placeholder="Nom du nouveau dossier"></div>
+    <h3>${icon('bookmark_fill')}${esc(t('palette.bm_saved_title'))}</h3>
+    <label>${esc(t('palette.bm_title'))}<input type="text" id="bmtitle" value="${esc(p.title)}"></label>
+    <label>${esc(t('palette.bm_folder'))}<select id="bmfolder">${opts.join('')}<option value="__new__">${esc(t('palette.bm_new_folder_opt'))}</option></select></label>
+    <div class="newf" id="bmnewrow"><input type="text" id="bmnewname" placeholder="${esc(t('palette.bm_new_folder_ph'))}"></div>
     <div class="links">
-      <button class="btn danger" id="bmdel">Supprimer</button>
-      <button class="btn primary" id="bmsave">Enregistrer</button>
+      <button class="btn danger" id="bmdel">${esc(t('common.delete'))}</button>
+      <button class="btn primary" id="bmsave">${esc(t('common.save'))}</button>
     </div>`;
   show('bm');
   reportSize(el);
@@ -309,7 +313,7 @@ function openBookmark(p) {
   const save = () => {
     const fv = $('#bmfolder').value;
     if (fv === '__new__') {
-      send('pick', { ui: { cmd: 'bm_save_popup', id: p.id, title: titleEl.value.trim(), new_folder: $('#bmnewname').value.trim() || 'Nouveau dossier' } });
+      send('pick', { ui: { cmd: 'bm_save_popup', id: p.id, title: titleEl.value.trim(), new_folder: $('#bmnewname').value.trim() || t('common.new_folder') } });
     } else {
       send('pick', { ui: { cmd: 'bm_save_popup', id: p.id, title: titleEl.value.trim(), parent: fv ? Number(fv) : null } });
     }
@@ -328,18 +332,18 @@ function openProfiles(p) {
     return `<div class="prow" data-switch="${esc(pr.id)}">
       <span class="pdot" style="background:${esc(pr.color || '#7ea6e0')}">${icon(pr.icon || 'user')}</span>
       <span class="pname">${esc(pr.name)}</span>
-      ${cur ? `<span class="pcheck" title="Profil actif">${icon('chev').replace('<path d="M7 10l5 5 5-5"/>', '<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</span>` : ''}
-      <button class="pwin" data-newwin="${esc(pr.id)}" title="Ouvrir dans une nouvelle fenêtre">${icon('split')}</button>
+      ${cur ? `<span class="pcheck" title="${esc(t('palette.prof_active_tip'))}">${icon('chev').replace('<path d="M7 10l5 5 5-5"/>', '<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</span>` : ''}
+      <button class="pwin" data-newwin="${esc(pr.id)}" title="${esc(t('palette.prof_open_win'))}">${icon('split')}</button>
     </div>`;
   }).join('');
-  el.innerHTML = `<div class="phead">${p.private ? 'Navigation privée' : 'Profils'}</div>
+  el.innerHTML = `<div class="phead">${esc(p.private ? t('palette.prof_private') : t('palette.prof_title'))}</div>
     ${rows}
     <div class="msep"></div>
-    <div class="mi" data-priv><span class="ic">${icon('incognito')}</span><span class="lb">Nouvelle fenêtre privée</span><kbd>Ctrl+Maj+N</kbd></div>
-    <div class="mi" data-bm><span class="ic">${icon('bookmark')}</span><span class="lb">Favoris</span><kbd>Ctrl+Maj+O</kbd></div>
-    <div class="mi" data-hist><span class="ic">${icon('history')}</span><span class="lb">Historique</span><kbd>Ctrl+H</kbd></div>
+    <div class="mi" data-priv><span class="ic">${icon('incognito')}</span><span class="lb">${esc(t('shell.menu_private'))}</span><kbd>Ctrl+Shift+N</kbd></div>
+    <div class="mi" data-bm><span class="ic">${icon('bookmark')}</span><span class="lb">${esc(t('shell.menu_bookmarks'))}</span><kbd>Ctrl+Shift+O</kbd></div>
+    <div class="mi" data-hist><span class="ic">${icon('history')}</span><span class="lb">${esc(t('shell.menu_history'))}</span><kbd>Ctrl+H</kbd></div>
     <div class="msep"></div>
-    <div class="mi" data-manage><span class="ic">${icon('plus')}</span><span class="lb">Gérer les profils…</span></div>`;
+    <div class="mi" data-manage><span class="ic">${icon('plus')}</span><span class="lb">${esc(t('palette.prof_manage'))}</span></div>`;
   show('prof');
   reportSize(el);
   el.querySelectorAll('[data-switch]').forEach((row) => {
@@ -390,13 +394,13 @@ function build() {
   } else if (q) {
     if (looksLikeUrl(q)) items.push({ kind: 'go', input: q, t1: q, icon: 'globe' });
     items.push({ kind: 'go', input: q, t1: q, t2: P.search_name, icon: 'search' });
-    for (const t of P.tabs.filter((t) => matches(q, t.title, t.url)).slice(0, 6)) items.push({ kind: 'switch', group: 'Onglets', id: t.id, t1: t.title || t.url, t2: t.url, fav: t.favicon });
-    for (const b of bms) items.push({ kind: 'go', group: 'Favoris', input: b.url, raw: true, t1: b.title || b.url, t2: b.url, icon: 'bookmark_fill' });
+    for (const t of P.tabs.filter((t) => matches(q, t.title, t.url)).slice(0, 6)) items.push({ kind: 'switch', group: window.t('palette.group_tabs'), id: t.id, t1: t.title || t.url, t2: t.url, fav: t.favicon });
+    for (const b of bms) items.push({ kind: 'go', group: window.t('palette.group_bookmarks'), input: b.url, raw: true, t1: b.title || b.url, t2: b.url, icon: 'bookmark_fill' });
     const open = new Set(P.tabs.map((t) => t.url));
-    for (const h of hist) if (!open.has(h.url)) items.push({ kind: 'go', group: 'Historique', input: h.url, raw: true, t1: h.title || h.url, t2: h.url, icon: 'globe' });
-    for (const c of P.commands.filter((c) => matches(q, c.label)).slice(0, 4)) items.push({ kind: 'action', group: 'Commandes', id: c.id, t1: c.label, hint: (c.keys || [])[0] || '' });
+    for (const h of hist) if (!open.has(h.url)) items.push({ kind: 'go', group: window.t('palette.group_history'), input: h.url, raw: true, t1: h.title || h.url, t2: h.url, icon: 'globe' });
+    for (const c of P.commands.filter((c) => matches(q, c.label)).slice(0, 4)) items.push({ kind: 'action', group: window.t('palette.group_commands'), id: c.id, t1: c.label, hint: (c.keys || [])[0] || '' });
   } else {
-    for (const t of P.tabs.slice(-8).reverse()) items.push({ kind: 'switch', group: 'Onglets', id: t.id, t1: t.title || t.url, t2: t.url, fav: t.favicon });
+    for (const t of P.tabs.slice(-8).reverse()) items.push({ kind: 'switch', group: window.t('palette.group_tabs'), id: t.id, t1: t.title || t.url, t2: t.url, fav: t.favicon });
   }
   sel = Math.min(sel, Math.max(0, items.length - 1));
   let html = '', g = null;
@@ -405,7 +409,7 @@ function build() {
     const ic = it.fav ? `<img src="${esc(it.fav)}" onerror="this.remove()">` : icon(it.icon || (it.kind === 'action' ? 'dots' : 'globe'));
     html += `<div class="item ${i === sel ? 'sel' : ''}" data-i="${i}"><span class="ic">${ic}</span>
       <span class="t1">${esc(it.t1)}</span>${it.t2 ? `<span class="t2">${it.kind === 'switch' || it.raw ? '— ' : ''}${esc(it.t2)}</span>` : ''}
-      ${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : it.kind === 'switch' ? '<span class="hint">Basculer</span>' : ''}</div>`;
+      ${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : it.kind === 'switch' ? `<span class="hint">${esc(t('palette.switch'))}</span>` : ''}</div>`;
   });
   $('#list').innerHTML = html;
   const s = $('#list .sel');

@@ -6,6 +6,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
+<script src="/i18n.js"></script>
 <style>
 .wrap { max-width: 920px; margin: 0 auto; padding: 26px 28px 60px; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -48,31 +49,31 @@
 <body>
 <div class="wrap">
   <div class="head">
-    <h1><span id="hicon"></span>Historique</h1>
+    <h1><span id="hicon"></span><span id="htitle">Historique</span></h1>
     <div class="searchbox"><span id="sicon"></span><input id="q" type="text" placeholder="Rechercher dans l'historique…"></div>
   </div>
   <div class="controls">
     <div class="chips" id="chips">
-      <button class="chip on" data-p="all">Tout</button>
-      <button class="chip" data-p="today">Aujourd'hui</button>
-      <button class="chip" data-p="yesterday">Hier</button>
-      <button class="chip" data-p="7d">7 jours</button>
-      <button class="chip" data-p="30d">30 jours</button>
+      <button class="chip on" data-p="all" id="cp_all">Tout</button>
+      <button class="chip" data-p="today" id="cp_today">Aujourd'hui</button>
+      <button class="chip" data-p="yesterday" id="cp_yest">Hier</button>
+      <button class="chip" data-p="7d" id="cp_7d">7 jours</button>
+      <button class="chip" data-p="30d" id="cp_30d">30 jours</button>
     </div>
     <div class="dates">
-      <span>Du</span><input type="date" id="from">
-      <span>au</span><input type="date" id="to">
+      <span id="lbl_from">Du</span><input type="date" id="from">
+      <span id="lbl_to">au</span><input type="date" id="to">
     </div>
   </div>
   <div class="delbar">
     <span class="count" id="count"></span>
     <select id="delrange">
-      <option value="hour">Dernière heure</option>
-      <option value="today">Aujourd'hui</option>
-      <option value="7d">7 derniers jours</option>
-      <option value="30d">30 derniers jours</option>
-      <option value="filtered">Plage filtrée ci-dessus</option>
-      <option value="all">Tout l'historique</option>
+      <option value="hour" id="dr_hour">Dernière heure</option>
+      <option value="today" id="dr_today">Aujourd'hui</option>
+      <option value="7d" id="dr_7d">7 derniers jours</option>
+      <option value="30d" id="dr_30d">30 derniers jours</option>
+      <option value="filtered" id="dr_filt">Plage filtrée ci-dessus</option>
+      <option value="all" id="dr_all">Tout l'historique</option>
     </select>
     <button class="btn danger" id="delbtn">Effacer la plage</button>
   </div>
@@ -90,12 +91,33 @@ $('#sicon').innerHTML = icon('search');
 let entries = [];
 let period = 'all';
 
+function applyStaticI18n() {
+  document.title = t('hist.title');
+  $('#htitle').textContent = t('hist.title');
+  $('#q').placeholder = t('hist.search_ph');
+  $('#cp_all').textContent = t('hist.all');
+  $('#cp_today').textContent = t('hist.today');
+  $('#cp_yest').textContent = t('hist.yesterday');
+  $('#cp_7d').textContent = t('hist.7d');
+  $('#cp_30d').textContent = t('hist.30d');
+  $('#lbl_from').textContent = t('hist.from');
+  $('#lbl_to').textContent = t('hist.to');
+  $('#dr_hour').textContent = t('hist.del_hour');
+  $('#dr_today').textContent = t('hist.del_today');
+  $('#dr_7d').textContent = t('hist.del_7d');
+  $('#dr_30d').textContent = t('hist.del_30d');
+  $('#dr_filt').textContent = t('hist.del_filtered');
+  $('#dr_all').textContent = t('hist.del_all');
+  $('#delbtn').textContent = t('hist.del_btn');
+}
 window.ferrumHello = (d) => {
+  if (d.i18n) { setI18n(d.i18n); applyStaticI18n(); }
   const r = document.documentElement.style;
   for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
 };
 window.ferrumHistory = {
   load(d) {
+    if (d.i18n) { setI18n(d.i18n); applyStaticI18n(); }
     entries = d.entries || [];
     render();
   },
@@ -117,15 +139,15 @@ function dayLabel(ts) {
   const d = new Date(ts * 1000);
   const s = startOfDay(d);
   const today = startOfDay(new Date());
-  if (s === today) return "Aujourd'hui";
-  if (s === today - 86400) return 'Hier';
-  return d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (s === today) return t('hist.today');
+  if (s === today - 86400) return t('hist.yesterday');
+  return d.toLocaleDateString(fmtLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function render() {
-  $('#count').textContent = `${entries.length} entrée${entries.length > 1 ? 's' : ''}`;
+  $('#count').textContent = entries.length === 1 ? t('hist.count_one', { count: 1 }) : t('hist.count_many', { count: entries.length });
   if (!entries.length) {
-    $('#list').innerHTML = '<div class="empty">Aucune entrée pour cette période.</div>';
+    $('#list').innerHTML = `<div class="empty">${esc(t('hist.empty'))}</div>`;
     return;
   }
   const groups = new Map();
@@ -138,7 +160,7 @@ function render() {
   for (const [label, list] of groups) {
     html += `<section class="day"><h2>${esc(label)}</h2>`;
     for (const e of list) {
-      const time = new Date(e.last * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const time = new Date(e.last * 1000).toLocaleTimeString(fmtLocale(), { hour: '2-digit', minute: '2-digit' });
       let host = '';
       try { host = new URL(e.url).hostname; } catch {}
       const letter = esc((e.title || host || '?')[0].toUpperCase());
@@ -149,8 +171,8 @@ function render() {
           <div class="title">${esc(e.title || e.url)}</div>
           <div class="url">${esc(e.url)}</div>
         </div>
-        ${e.visits > 1 ? `<span class="visits">${e.visits} visites</span>` : ''}
-        <button class="x" data-del="${esc(e.url)}" title="Supprimer">${icon('x')}</button>
+        ${e.visits > 1 ? `<span class="visits">${esc(t('hist.visits', { count: e.visits }))}</span>` : ''}
+        <button class="x" data-del="${esc(e.url)}" title="${esc(t('common.delete'))}">${icon('x')}</button>
       </div>`;
     }
     html += '</section>';
@@ -190,18 +212,18 @@ $('#delbtn').onclick = () => {
   const kind = $('#delrange').value;
   const nowSec = Math.floor(Date.now() / 1000);
   let from = 0, to = nowSec + 86400;
-  let label = 'tout l\'historique';
-  if (kind === 'hour') { from = nowSec - 3600; label = 'la dernière heure'; }
-  else if (kind === 'today') { from = startOfDay(new Date()); label = "aujourd'hui"; }
-  else if (kind === '7d') { from = nowSec - 7 * 86400; label = 'les 7 derniers jours'; }
-  else if (kind === '30d') { from = nowSec - 30 * 86400; label = 'les 30 derniers jours'; }
+  let label = t('hist.del_all');
+  if (kind === 'hour') { from = nowSec - 3600; label = t('hist.del_hour'); }
+  else if (kind === 'today') { from = startOfDay(new Date()); label = t('hist.del_today'); }
+  else if (kind === '7d') { from = nowSec - 7 * 86400; label = t('hist.del_7d'); }
+  else if (kind === '30d') { from = nowSec - 30 * 86400; label = t('hist.del_30d'); }
   else if (kind === 'filtered') {
     const b = dateInputBounds();
     from = b.from ?? 0;
     to = b.to ?? (nowSec + 86400);
-    label = 'la plage filtrée';
+    label = t('hist.del_filtered');
   }
-  if (!confirm(`Supprimer les entrées de ${label} ?`)) return;
+  if (!confirm(t('hist.confirm_del', { range: label }))) return;
   send('hist_delete_range', { from, to, q: $('#q').value.trim(), filter_from: dateInputBounds().from, filter_to: dateInputBounds().to });
 };
 

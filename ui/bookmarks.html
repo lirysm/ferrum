@@ -6,6 +6,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
+<script src="/i18n.js"></script>
 <style>
 .wrap { display: flex; min-height: 100vh; }
 aside {
@@ -72,11 +73,11 @@ main { flex: 1; min-width: 0; padding: 24px 34px 60px; max-width: 920px; }
 <body>
 <div class="wrap">
   <aside>
-    <div class="brand"><span id="bicon"></span><span>Favoris</span></div>
+    <div class="brand"><span id="bicon"></span><span id="bmtitle">Favoris</span></div>
     <div class="ftree" id="ftree"></div>
     <button class="btn" id="newfolder" style="justify-content:center;margin-top:6px"></button>
     <div class="imports">
-      <h3>Importer</h3>
+      <h3 id="imphead">Importer</h3>
       <div id="sources" style="display:flex;flex-direction:column;gap:4px"></div>
       <button class="btn" id="importfile"></button>
       <button class="btn" id="exportfile"></button>
@@ -87,15 +88,15 @@ main { flex: 1; min-width: 0; padding: 24px 34px 60px; max-width: 920px; }
       <h1 id="heading">Tous les favoris</h1>
       <div class="searchbox"><span id="sicon"></span><input id="q" type="text" placeholder="Rechercher un favori…"></div>
       <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-muted)">
-        <input type="checkbox" id="showbar"> Barre de favoris
+        <input type="checkbox" id="showbar"> <span id="showbarlbl">Barre de favoris</span>
       </label>
       <button class="btn primary" id="addbtn"></button>
     </div>
     <form class="addbar" id="addbar">
       <input type="text" id="addTitle" placeholder="Titre">
-      <input type="text" id="addUrl" placeholder="https://exemple.com" required>
+      <input type="text" id="addUrl" placeholder="https://example.com" required>
       <select id="addFolder"></select>
-      <button type="submit" class="btn primary">Enregistrer</button>
+      <button type="submit" class="btn primary" id="addSave">Enregistrer</button>
       <button type="button" class="btn" id="addCancel">Annuler</button>
     </form>
     <div class="list" id="list"></div>
@@ -124,12 +125,28 @@ function toast(msg) {
   const el = $('#toast'); el.textContent = msg; el.classList.add('show');
   setTimeout(() => el.classList.remove('show'), 2200);
 }
+function applyStaticI18n() {
+  document.title = t('bm.title');
+  $('#bmtitle').textContent = t('bm.title');
+  $('#imphead').textContent = t('bm.import');
+  $('#newfolder').innerHTML = icon('plus') + esc(t('common.new_folder'));
+  $('#importfile').innerHTML = icon('download') + esc(t('bm.import_file'));
+  $('#exportfile').innerHTML = icon('export') + esc(t('bm.export_html'));
+  $('#addbtn').innerHTML = icon('plus') + esc(t('common.add'));
+  $('#q').placeholder = t('bm.search_ph');
+  $('#showbarlbl').textContent = t('bm.bar_toggle');
+  $('#addTitle').placeholder = t('bm.add_title_ph');
+  $('#addSave').textContent = t('common.save');
+  $('#addCancel').textContent = t('common.cancel');
+}
 window.ferrumHello = (d) => {
+  if (d.i18n) { setI18n(d.i18n); applyStaticI18n(); }
   const r = document.documentElement.style;
   for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
 };
 window.ferrumBookmarks = {
   load(d) {
+    if (d.i18n) { setI18n(d.i18n); applyStaticI18n(); }
     D = d;
     $('#showbar').checked = !!d.show_bar;
     render();
@@ -139,14 +156,14 @@ window.ferrumBookmarks = {
 
 const folders = () => D.items.filter((i) => !i.url);
 const links = () => D.items.filter((i) => i.url);
-const folderName = (id) => (D.items.find((i) => i.id === id) || {}).title || 'Racine';
+const folderName = (id) => (D.items.find((i) => i.id === id) || {}).title || t('bm.root');
 function countUnder(fid) {
   const direct = D.items.filter((i) => i.url && i.parent === fid).length;
   const subs = D.items.filter((i) => !i.url && i.parent === fid).reduce((a, f) => a + countUnder(f.id), 0);
   return direct + subs;
 }
 function folderOptions(selId) {
-  const out = [`<option value="" ${selId == null ? 'selected' : ''}>Racine</option>`];
+  const out = [`<option value="" ${selId == null ? 'selected' : ''}>${esc(t('bm.root'))}</option>`];
   const walk = (parent, depth) => {
     for (const f of D.items.filter((i) => !i.url && (i.parent ?? null) === parent)) {
       out.push(`<option value="${f.id}" ${selId === f.id ? 'selected' : ''}>${'  '.repeat(depth)}${esc(f.title)}</option>`);
@@ -159,16 +176,16 @@ function folderOptions(selId) {
 
 function render() {
   let tree = `
-    <button class="fitem ${selected === 'all' ? 'on' : ''}" data-sel="all">${icon('bookmark')}<span class="name">Tous les favoris</span><span class="cnt">${links().length}</span></button>
-    <button class="fitem ${selected === 'root' ? 'on' : ''}" data-sel="root">${icon('globe')}<span class="name">Racine</span><span class="cnt">${D.items.filter((i) => i.url && i.parent == null).length}</span></button>
+    <button class="fitem ${selected === 'all' ? 'on' : ''}" data-sel="all">${icon('bookmark')}<span class="name">${esc(t('bm.all'))}</span><span class="cnt">${links().length}</span></button>
+    <button class="fitem ${selected === 'root' ? 'on' : ''}" data-sel="root">${icon('globe')}<span class="name">${esc(t('bm.root'))}</span><span class="cnt">${D.items.filter((i) => i.url && i.parent == null).length}</span></button>
     <div class="sep"></div>`;
   const walk = (parent, depth) => {
     for (const f of D.items.filter((i) => !i.url && (i.parent ?? null) === parent)) {
       tree += `<div class="fitem ${selected === f.id ? 'on' : ''}" style="padding-left:${8 + depth * 14}px" data-sel="${f.id}">
         ${icon('folder')}<span class="name">${esc(f.title)}</span><span class="cnt">${countUnder(f.id)}</span>
         <span class="acts">
-          <button data-renf="${f.id}" title="Renommer">${icon('edit')}</button>
-          <button data-delf="${f.id}" title="Supprimer">${icon('trash')}</button>
+          <button data-renf="${f.id}" title="${esc(t('common.rename'))}">${icon('edit')}</button>
+          <button data-delf="${f.id}" title="${esc(t('common.delete'))}">${icon('trash')}</button>
         </span></div>`;
       walk(f.id, depth + 1);
     }
@@ -178,10 +195,10 @@ function render() {
 
   $('#sources').innerHTML = D.sources.length
     ? D.sources.map((s) => `<button class="btn" data-import="${esc(s.kind)}" data-path="${esc(s.path)}">${icon('download')}${esc(s.label)}</button>`).join('')
-    : '<span style="font-size:12px;color:var(--text-muted);padding:0 6px">Aucun navigateur détecté</span>';
+    : `<span style="font-size:12px;color:var(--text-muted);padding:0 6px">${esc(t('bm.no_browser'))}</span>`;
 
   $('#addFolder').innerHTML = folderOptions(typeof selected === 'number' ? selected : null);
-  $('#heading').textContent = selected === 'all' ? 'Tous les favoris' : selected === 'root' ? 'Racine' : folderName(selected);
+  $('#heading').textContent = selected === 'all' ? t('bm.all') : selected === 'root' ? t('bm.root') : folderName(selected);
 
   const q = $('#q').value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
@@ -197,17 +214,17 @@ function render() {
   items.sort((a, b) => (b.added || 0) - (a.added || 0));
 
   if (!items.length) {
-    $('#list').innerHTML = `<div class="empty">${q ? 'Aucun résultat.' : 'Aucun favori ici. Utilisez Ctrl+D ou le bouton « Ajouter ».'}</div>`;
+    $('#list').innerHTML = `<div class="empty">${esc(q ? t('bm.empty_search') : t('bm.empty'))}</div>`;
     return;
   }
   $('#list').innerHTML = items.map((b) => {
     if (editingId === b.id) {
       return `<form class="edit-row" data-editform="${b.id}">
-        <input type="text" name="title" value="${esc(b.title)}" placeholder="Titre">
+        <input type="text" name="title" value="${esc(b.title)}" placeholder="${esc(t('bm.add_title_ph'))}">
         <input type="text" name="url" value="${esc(b.url)}" required>
         <select name="parent">${folderOptions(b.parent ?? null)}</select>
-        <button type="submit" class="btn primary">Enregistrer</button>
-        <button type="button" class="btn" data-canceledit>Annuler</button>
+        <button type="submit" class="btn primary">${esc(t('common.save'))}</button>
+        <button type="button" class="btn" data-canceledit>${esc(t('common.cancel'))}</button>
       </form>`;
     }
     let host = '';
@@ -221,8 +238,8 @@ function render() {
       </div>
       ${(selected === 'all' || q) && b.parent != null ? `<span class="badge">${esc(folderName(b.parent))}</span>` : ''}
       <div class="acts">
-        <button data-edit="${b.id}" title="Modifier">${icon('edit')}</button>
-        <button class="del" data-del="${b.id}" title="Supprimer">${icon('trash')}</button>
+        <button data-edit="${b.id}" title="${esc(t('common.edit'))}">${icon('edit')}</button>
+        <button class="del" data-del="${b.id}" title="${esc(t('common.delete'))}">${icon('trash')}</button>
       </div>
     </div>`;
   }).join('');
@@ -233,7 +250,7 @@ $('#ftree').addEventListener('click', (e) => {
   if (ren) {
     e.stopPropagation();
     const id = Number(ren.dataset.renf);
-    const name = prompt('Nouveau nom du dossier :', folderName(id));
+    const name = prompt(t('bm.prompt_rename'), folderName(id));
     if (name && name.trim()) send('bm_update', { id, title: name.trim() });
     return;
   }
@@ -241,7 +258,7 @@ $('#ftree').addEventListener('click', (e) => {
   if (del) {
     e.stopPropagation();
     const id = Number(del.dataset.delf);
-    if (confirm(`Supprimer le dossier « ${folderName(id)} » et tout son contenu ?`)) {
+    if (confirm(t('bm.confirm_del_folder', { name: folderName(id) }))) {
       if (selected === id) selected = 'all';
       send('bm_remove', { id });
     }
@@ -260,7 +277,7 @@ $('#sources').addEventListener('click', (e) => {
 });
 
 $('#newfolder').onclick = () => {
-  const name = prompt('Nom du nouveau dossier :');
+  const name = prompt(t('bm.prompt_folder'));
   if (!name || !name.trim()) return;
   send('bm_add', { parent: typeof selected === 'number' ? selected : null, title: name.trim(), url: '' });
 };

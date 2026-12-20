@@ -168,6 +168,8 @@ pub struct Config {
     pub theme: Theme,
     pub search_url: String,
     pub search_name: String,
+    /// Langue de l'interface : "auto" (système) | "fr" | "en" | code communautaire
+    pub language: String,
     pub restore_session: bool,
     /// Décharge les onglets non affichés après N minutes (0 = jamais)
     pub sleep_after_minutes: u64,
@@ -209,6 +211,7 @@ impl Default for Config {
             theme: Theme::default(),
             search_url: "https://duckduckgo.com/?q=%s".into(),
             search_name: "DuckDuckGo".into(),
+            language: "auto".into(),
             restore_session: true,
             sleep_after_minutes: 30,
             low_memory_hidden_tabs: true,

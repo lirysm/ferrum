@@ -1,0 +1,11 @@
+[weblate]
+url = https://hosted.weblate.org/api/
+translation = ferrum/browser
+
+[component]
+name = Ferrum UI
+file_format = json
+filemask = locales/*.json
+template = locales/en.json
+new_base = locales/en.json
+language_code_style = posix

@@ -16,6 +16,7 @@ mod blocker;
 mod bookmarks;
 mod config;
 mod extensions;
+mod i18n;
 mod profiles;
 mod session;
 mod shortcuts;
@@ -42,6 +43,7 @@ use blocker::Blocker;
 use bookmarks::Bookmarks;
 use config::{Config, ACTIONS};
 use extensions::{ExtInfo, ExtRegistry};
+use i18n::I18n;
 use profiles::ProfileStore;
 use session::{History, Id, Session, MAX_PANES};
 use shortcuts::Keymap;
@@ -93,6 +95,7 @@ const HISTORY_HTML: &str = include_str!("../ui/history.html");
 const COMMON_CSS: &str = include_str!("../ui/common.css");
 const ICON_SVG: &str = include_str!("../ui/icon.svg");
 const ICONS_JS: &str = include_str!("../ui/icons.js");
+const I18N_JS: &str = include_str!("../ui/i18n.js");
 
 /// Images de fond importées par l'utilisateur (dossier `backgrounds` du profil).
 fn backgrounds_dir(profile: &Path) -> PathBuf {
@@ -132,6 +135,7 @@ fn serve(profile: &Path, _: wry::WebViewId, req: Request<Vec<u8>>) -> Response<C
         "/history" => ("text/html", HISTORY_HTML),
         "/common.css" => ("text/css", COMMON_CSS),
         "/icons.js" => ("text/javascript", ICONS_JS),
+        "/i18n.js" => ("text/javascript", I18N_JS),
         "/icon.svg" | "/favicon.ico" => ("image/svg+xml", ICON_SVG),
         _ => {
             return Response::builder()
@@ -169,18 +173,18 @@ fn to_display_url(url: &str) -> String {
     }
 }
 
-fn internal_title(url: &str) -> Option<&'static str> {
+fn internal_title<'a>(url: &str, i18n: &'a I18n) -> Option<&'a str> {
     let u = to_display_url(url);
     if u.starts_with("ferrum://newtab") {
-        Some("Nouvel onglet")
+        Some(i18n.t("page.newtab"))
     } else if u.starts_with("ferrum://settings") {
-        Some("Paramètres")
+        Some(i18n.t("page.settings"))
     } else if u.starts_with("ferrum://extensions") {
-        Some("Extensions")
+        Some(i18n.t("page.extensions"))
     } else if u.starts_with("ferrum://bookmarks") {
-        Some("Favoris")
+        Some(i18n.t("page.bookmarks"))
     } else if u.starts_with("ferrum://history") {
-        Some("Historique")
+        Some(i18n.t("page.history"))
     } else {
         None
     }
@@ -404,6 +408,7 @@ struct App {
     private_temp_dir: Option<PathBuf>,
     profile: PathBuf,
     cfg: Config,
+    i18n: I18n,
     session: Session,
     history: History,
     bookmarks: Bookmarks,
@@ -521,6 +526,7 @@ impl App {
         std::fs::create_dir_all(profile.join("extensions"))?;
         std::fs::create_dir_all(profile.join("chrome"))?;
         let cfg = Config::load(&profile);
+        let i18n = I18n::load(&cfg.language, &profile);
         if !private {
             cfg.save(&profile);
         }
@@ -595,6 +601,7 @@ impl App {
             private_temp_dir,
             profile,
             cfg,
+            i18n,
             session,
             history,
             bookmarks,
@@ -1066,11 +1073,13 @@ impl App {
             .and_then(|id| self.session.tab(id))
             .map(|t| if t.title.is_empty() { to_display_url(&t.url) } else { t.title.clone() })
             .unwrap_or_default();
-        let suffix = if self.private { " — Ferrum (Navigation privée)" } else { " — Ferrum" };
+        let priv_lbl = self.i18n.t("page.private_suffix");
         self.window.set_title(&if title.is_empty() {
-            if self.private { "Ferrum (Navigation privée)".to_string() } else { "Ferrum".to_string() }
+            if self.private { format!("Ferrum ({priv_lbl})") } else { "Ferrum".to_string() }
+        } else if self.private {
+            format!("{title} — Ferrum ({priv_lbl})")
         } else {
-            format!("{title}{suffix}")
+            format!("{title} — Ferrum")
         });
     }
 
@@ -1148,7 +1157,7 @@ impl App {
 
     fn split_new(&mut self, url: Option<String>) {
         if self.session.panes.len() >= MAX_PANES {
-            self.toast("Maximum 4 panneaux");
+            self.toast(self.i18n.t("toast.max_panes").to_string());
             return;
         }
         let url = url.unwrap_or_else(|| self.cfg.new_tab_url.clone());
@@ -1162,7 +1171,7 @@ impl App {
 
     fn split_tab(&mut self, id: Id) {
         if !self.session.split_with(id) {
-            self.toast("Maximum 4 panneaux");
+            self.toast(self.i18n.t("toast.max_panes").to_string());
         }
         self.relayout();
         self.focus_active();
@@ -1234,7 +1243,7 @@ impl App {
                 if let Some(t) = active.and_then(|a| self.session.tab(a)) {
                     let url = to_display_url(&t.url);
                     set_clipboard(&url);
-                    self.toast("URL copiée");
+                    self.toast(self.i18n.t("toast.url_copied").to_string());
                 }
             }
             "reload" => {
@@ -1289,12 +1298,12 @@ impl App {
                 self.config_dirty = true;
                 self.relayout();
                 let name = match self.cfg.split_layout.as_str() {
-                    "cols" => "Colonnes",
-                    "rows" => "Lignes",
-                    "grid" => "Grille",
-                    _ => "Principal + pile",
+                    "cols" => self.i18n.t("layout.cols"),
+                    "rows" => self.i18n.t("layout.rows"),
+                    "grid" => self.i18n.t("layout.grid"),
+                    _ => self.i18n.t("layout.main"),
                 };
-                self.toast(format!("Disposition : {name}"));
+                self.toast(self.i18n.tf("toast.layout", &[("name", name)]));
             }
             "toggle_sidebar" => {
                 let next = match self.cfg.sidebar_mode.as_str() {
@@ -1318,7 +1327,7 @@ impl App {
                 self.relayout();
             }
             "new_folder" => {
-                let id = self.session.add_folder("Nouveau dossier", None);
+                let id = self.session.add_folder(self.i18n.t("common.new_folder"), None);
                 if let Some(a) = active {
                     if let Some(t) = self.session.tab_mut(a) {
                         if !t.pinned {
@@ -1371,7 +1380,7 @@ impl App {
                         self.session.show_tab(n);
                         self.relayout();
                         self.sleep_tab(a);
-                        self.toast("Onglet endormi");
+                        self.toast(self.i18n.t("toast.tab_sleeping").to_string());
                     }
                 }
             }
@@ -1479,10 +1488,10 @@ impl App {
         let list = &mut self.cfg.adblock.allowlist;
         if was_allowed {
             list.retain(|d| !(host == d.trim_start_matches("www.") || host.ends_with(&format!(".{d}"))));
-            self.toast(format!("Bloqueur activé sur {host}"));
+            self.toast(self.i18n.tf("toast.adblock_on", &[("host", &host)]));
         } else {
             list.push(host.clone());
-            self.toast(format!("Bloqueur désactivé sur {host}"));
+            self.toast(self.i18n.tf("toast.adblock_off", &[("host", &host)]));
         }
         *self.adblock.cfg.borrow_mut() = self.cfg.adblock.clone();
         self.config_dirty = true;
@@ -1624,6 +1633,7 @@ impl App {
             .collect();
         Some(json!({
             "mode": "adblock",
+            "i18n": self.i18n.dict_json(),
             "theme": self.theme_vars(),
             "user_chrome": self.user_chrome,
             "host": host,
@@ -1714,10 +1724,16 @@ impl App {
             .collect();
         let commands: Vec<Value> = ACTIONS
             .iter()
-            .map(|(id, label, _)| json!({"id": id, "label": label, "keys": self.cfg.keybindings.get(*id).cloned().unwrap_or_default()}))
+            .map(|(id, label, _)| {
+                let key = format!("action.{id}");
+                let tr = self.i18n.t(&key);
+                let lbl = if tr == key { *label } else { tr };
+                json!({"id": id, "label": lbl, "keys": self.cfg.keybindings.get(*id).cloned().unwrap_or_default()})
+            })
             .collect();
         let payload = json!({
             "mode": mode,
+            "i18n": self.i18n.dict_json(),
             "current": if current.starts_with("ferrum://newtab") { String::new() } else { current },
             "tabs": tabs,
             "commands": commands,
@@ -1804,6 +1820,7 @@ impl App {
             .collect();
         let payload = json!({
             "mode": "bookmark",
+            "i18n": self.i18n.dict_json(),
             "id": bm.id,
             "title": bm.title,
             "parent": bm.parent,
@@ -1824,6 +1841,7 @@ impl App {
             sources.push(json!({"kind": "firefox", "label": "Firefox", "path": p.to_string_lossy()}));
         }
         let payload = json!({
+            "i18n": self.i18n.dict_json(),
             "items": self.bookmarks.items,
             "sources": sources,
             "show_bar": self.cfg.show_bookmarks_bar,
@@ -1847,7 +1865,7 @@ impl App {
     fn send_history(&self, id: Id, q: &str, from: Option<u64>, to: Option<u64>) {
         let Some(v) = self.view_of(id) else { return };
         let entries: Vec<&session::HistoryEntry> = self.history.query(q, from, to, 500);
-        let payload = json!({ "entries": entries });
+        let payload = json!({ "i18n": self.i18n.dict_json(), "entries": entries });
         let _ = v.evaluate_script(&format!("window.ferrumHistory && ferrumHistory.load({payload})"));
     }
 
@@ -1868,7 +1886,7 @@ impl App {
             if let Some(view) = self.view_of(target) {
                 view.open_devtools();
             }
-            self.toast("DevTools ouverts dans une fenêtre séparée");
+            self.toast(self.i18n.t("toast.devtools_external").to_string());
             return;
         }
         self.devtools_target = Some(target);
@@ -1957,7 +1975,7 @@ impl App {
                 let url = format!("chrome-extension://{}/{}", ext.id, ext.meta.options.trim_start_matches('/'));
                 self.open_tab(&url, None, true);
             } else {
-                self.toast(format!("{} n'a pas de popup", ext.name));
+                self.toast(self.i18n.tf("toast.ext_no_popup", &[("name", &ext.name)]));
             }
             return;
         }
@@ -2080,7 +2098,7 @@ impl App {
             extensions::add(&self.ui.webview(), &dir, move |r| {
                 let _ = p.send_event(UserEvent::ExtAdded(r, d2));
             });
-            self.toast("Chargement de l'extension…");
+            self.toast(self.i18n.t("toast.ext_loading").to_string());
             return;
         }
         match extensions::parse_store_id(input) {
@@ -2088,13 +2106,13 @@ impl App {
                 let root = self.profile.join("extensions");
                 let proxy = self.proxy.clone();
                 let ver = self.chromium.clone();
-                self.toast("Téléchargement depuis le Chrome Web Store…");
+                self.toast(self.i18n.t("toast.ext_downloading").to_string());
                 std::thread::spawn(move || {
                     let r = extensions::download_from_store(&store_id, &root, &ver).map_err(|e| e.to_string());
                     let _ = proxy.send_event(UserEvent::ExtDownloaded(r));
                 });
             }
-            None => self.toast("Entrée invalide : collez l'URL du Chrome Web Store, un ID ou un dossier"),
+            None => self.toast(self.i18n.t("toast.ext_invalid").to_string()),
         }
     }
 
@@ -2125,7 +2143,7 @@ impl App {
                 let live = self.views.get(&t.id);
                 json!({
                     "id": t.id,
-                    "title": if t.title.is_empty() { internal_title(&t.url).map(String::from).unwrap_or_else(|| to_display_url(&t.url)) } else { t.title.clone() },
+                    "title": if t.title.is_empty() { internal_title(&t.url, &self.i18n).map(String::from).unwrap_or_else(|| to_display_url(&t.url)) } else { t.title.clone() },
                     "url": to_display_url(&t.url),
                     "favicon": t.favicon,
                     "folder": t.folder,
@@ -2190,7 +2208,7 @@ impl App {
         let dt_info = if self.devtools_open {
             let title = self
                 .devtools_target
-                .and_then(|id| if id == HOME_ID { Some("Accueil".into()) } else { self.session.tab(id).map(|t| t.title.clone()) })
+                .and_then(|id| if id == HOME_ID { Some(self.i18n.t("page.home").to_string()) } else { self.session.tab(id).map(|t| t.title.clone()) })
                 .unwrap_or_default();
             lay.devtools.map(|r| json!({"rect": r.json(), "dock": self.cfg.devtools_dock, "title": title}))
         } else {
@@ -2199,6 +2217,7 @@ impl App {
         let pinfo = self.profiles.current(&self.profile_id);
         let toast = self.toast.as_ref().filter(|(_, t)| t.elapsed() < Duration::from_secs(3)).map(|(m, _)| m.clone());
         json!({
+            "i18n": self.i18n.dict_json(),
             "theme": self.theme_vars(),
             "user_chrome": self.user_chrome,
             "private": self.private,
@@ -2321,9 +2340,18 @@ impl App {
     /// Envoie l'état complet à une page de paramètres.
     fn send_settings(&self, id: Id) {
         let Some(live) = self.views.get(&id) else { return };
-        let actions: Vec<Value> = ACTIONS.iter().map(|(id, label, _)| json!({"id": id, "label": label})).collect();
+        let actions: Vec<Value> = ACTIONS
+            .iter()
+            .map(|(id, label, _)| {
+                let key = format!("action.{id}");
+                let tr = self.i18n.t(&key);
+                json!({"id": id, "label": if tr == key { *label } else { tr }})
+            })
+            .collect();
         let exts: Vec<Value> = self.ext_list.iter().map(|e| json!({"id": e.id, "name": e.name, "enabled": e.enabled, "meta": e.meta})).collect();
         let payload = json!({
+            "i18n": self.i18n.dict_json(),
+            "languages": i18n::available_languages(&self.profile),
             "config": self.cfg,
             "presets": config::theme_presets(),
             "actions": actions,
@@ -2359,6 +2387,7 @@ impl App {
     /// Données envoyées aux pages internes (thème, accueil, fonds).
     fn hello_data(&self) -> Value {
         json!({
+            "i18n": self.i18n.dict_json(),
             "theme": self.theme_vars(),
             "private": self.private,
             "speed_dial": self.cfg.speed_dial,
@@ -2392,8 +2421,21 @@ impl App {
         if old.theme.mode != self.cfg.theme.mode {
             self.apply_color_scheme();
         }
+        if old.language != self.cfg.language {
+            self.i18n = I18n::load(&self.cfg.language, &self.profile);
+            self.broadcast_bookmarks();
+            let hids: Vec<Id> = self
+                .views
+                .iter()
+                .filter(|(_, l)| l.snap.url.starts_with(&format!("{INTERNAL}history")))
+                .map(|(id, _)| *id)
+                .collect();
+            for hid in hids {
+                self.send_history(hid, "", None, None);
+            }
+        }
         if old.browser_args_changed(&self.cfg) {
-            self.toast("Redémarrez Ferrum pour appliquer les options du moteur");
+            self.toast(self.i18n.t("toast.restart_engine").to_string());
         }
         self.config_dirty = true;
         self.cfg.save(&self.profile);
@@ -2474,7 +2516,7 @@ impl App {
             }
             UserEvent::Crashed(id) => {
                 self.views.remove(&id);
-                self.toast("Le processus de l'onglet a planté — rechargement");
+                self.toast(self.i18n.t("toast.tab_crashed").to_string());
                 self.relayout();
             }
             UserEvent::NewTab(url, from) => {
@@ -2510,7 +2552,7 @@ impl App {
                     });
                 }
                 Err(e) => {
-                    self.toast(format!("Échec : {e}"));
+                    self.toast(self.i18n.tf("toast.fail", &[("err", &e)]));
                     self.broadcast_settings();
                 }
             },
@@ -2541,7 +2583,7 @@ impl App {
                         }
                         self.ext.items.insert(id, meta);
                         self.ext.save(&self.profile);
-                        self.toast(format!("Extension installée : {name}"));
+                        self.toast(self.i18n.tf("toast.ext_installed", &[("name", &name)]));
                     }
                     Err(e) => self.toast(e),
                 }
@@ -2614,7 +2656,7 @@ impl App {
             }
             UserEvent::InstallCrx(url) => match extensions::parse_store_id(&url) {
                 Some(sid) => self.install_extension(&sid),
-                None => self.toast("Ce fichier .crx ne vient pas du Chrome Web Store : installation impossible"),
+                None => self.toast(self.i18n.t("toast.crx_invalid").to_string()),
             },
             UserEvent::PopupSize(w, h) => self.resize_popup(w, h),
             UserEvent::DevToolsReady(tab_id, tid) => self.attach_devtools(tab_id, tid),
@@ -2630,7 +2672,7 @@ impl App {
             if !snap.url.is_empty() && snap.url != "about:blank" {
                 t.url = to_display_url(&snap.url);
             }
-            let title = internal_title(&snap.url).map(String::from).unwrap_or(snap.title.clone());
+            let title = internal_title(&snap.url, &self.i18n).map(String::from).unwrap_or(snap.title.clone());
             if !title.is_empty() {
                 t.title = title;
             }
@@ -2943,7 +2985,7 @@ impl App {
             "menu" => {
                 let (x, y) = (v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0));
                 let (w, h) = (v["w"].as_f64().unwrap_or(220.0), v["h"].as_f64().unwrap_or(200.0));
-                let payload = json!({"mode": "menu", "items": v["items"], "theme": self.theme_vars(), "user_chrome": self.user_chrome});
+                let payload = json!({"mode": "menu", "i18n": self.i18n.dict_json(), "items": v["items"], "theme": self.theme_vars(), "user_chrome": self.user_chrome});
                 self.show_overlay(payload, x, y, w, h, v["above"].as_f64());
                 return;
             }
@@ -2965,7 +3007,7 @@ impl App {
             "copy_text" => {
                 if let Some(t) = v["text"].as_str() {
                     set_clipboard(t);
-                    self.toast("Adresse copiée");
+                    self.toast(self.i18n.t("toast.address_copied").to_string());
                 }
             }
             "rename_start" => {
@@ -3014,6 +3056,7 @@ impl App {
                 let (x, y) = (v["x"].as_f64().unwrap_or(10.0), v["y"].as_f64().unwrap_or(10.0));
                 let payload = json!({
                     "mode": "profiles",
+                    "i18n": self.i18n.dict_json(),
                     "active": self.profile_id,
                     "private": self.private,
                     "profiles": self.profiles.profiles,
@@ -3087,11 +3130,11 @@ impl App {
                         .map(|b| json!({"label": if b.title.is_empty() { b.url.clone() } else { b.title.clone() }, "icon": "globe", "ui": {"cmd": "open_url", "url": b.url}}))
                         .collect();
                     let items = if items.is_empty() {
-                        vec![json!({"label": "(Dossier vide)", "muted": true, "ui": {}})]
+                        vec![json!({"label": self.i18n.t("toast.empty_folder"), "muted": true, "ui": {}})]
                     } else {
                         items
                     };
-                    let payload = json!({"mode": "menu", "items": items, "theme": self.theme_vars(), "user_chrome": self.user_chrome});
+                    let payload = json!({"mode": "menu", "i18n": self.i18n.dict_json(), "items": items, "theme": self.theme_vars(), "user_chrome": self.user_chrome});
                     self.show_overlay(payload, x, y, 250.0, 200.0, None);
                     return;
                 }
@@ -3366,7 +3409,7 @@ impl App {
                     let _ = std::fs::write(self.profile.join("chrome").join("userContent.css"), c);
                 }
                 self.ui_dirty = true;
-                self.toast("CSS enregistré");
+                self.toast(self.i18n.t("toast.css_saved").to_string());
             }
             // Image de fond choisie dans les paramètres : copiée dans le profil, servie par ferrum://localhost/bg/
             "bg_upload" => {
@@ -3402,7 +3445,7 @@ impl App {
                 self.ext.preinstalled_done.clear();
                 self.ext.save(&self.profile);
                 self.start_preinstall_defaults(true);
-                self.toast("Réinstallation des extensions par défaut…");
+                self.toast(self.i18n.t("toast.ext_reinstalling").to_string());
             }
             "ext_toggle" => {
                 if let Some(eid) = v["id"].as_str() {
@@ -3444,12 +3487,12 @@ impl App {
                 }
                 self.history = History::default();
                 self.history.save(&self.profile);
-                self.toast("Données de navigation effacées");
+                self.toast(self.i18n.t("toast.data_cleared").to_string());
             }
             "clear_history" => {
                 self.history = History::default();
                 self.history.save(&self.profile);
-                self.toast("Historique effacé");
+                self.toast(self.i18n.t("toast.history_cleared").to_string());
             }
             "open_profile" => {
                 let _ = std::process::Command::new("explorer").arg(&self.profile).spawn();
@@ -3464,7 +3507,7 @@ impl App {
                 let color = v["color"].as_str().unwrap_or("#7ea6e0");
                 let icon = v["icon"].as_str().unwrap_or("user");
                 self.profiles.create(&self.base_dir, name, color, icon);
-                self.toast(format!("Profil créé : {name}"));
+                self.toast(self.i18n.tf("toast.profile_created", &[("name", name)]));
                 self.broadcast_settings();
             }
             "profile_update" => {
@@ -3485,7 +3528,7 @@ impl App {
                             if self.profile_id == pid {
                                 self.profile_id = self.profiles.active.clone();
                             }
-                            self.toast("Profil supprimé");
+                            self.toast(self.i18n.t("toast.profile_deleted").to_string());
                         }
                         Err(e) => self.toast(e.to_string()),
                     }
@@ -3525,7 +3568,8 @@ impl App {
                     self.bookmarks_dirty = false;
                 }
                 self.ui_dirty = true;
-                self.send_bookmarks(id, Some("Favori ajouté"));
+                let msg = self.i18n.t("toast.bm_added").to_string();
+                self.send_bookmarks(id, Some(&msg));
             }
             "bm_update" => {
                 if let Some(bid) = Self::id_of(v, "id") {
@@ -3546,7 +3590,8 @@ impl App {
                         self.bookmarks_dirty = false;
                     }
                     self.ui_dirty = true;
-                    self.send_bookmarks(id, Some("Favori mis à jour"));
+                    let msg = self.i18n.t("toast.bm_updated").to_string();
+                    self.send_bookmarks(id, Some(&msg));
                 }
             }
             "bm_remove" => {
@@ -3558,7 +3603,8 @@ impl App {
                         self.bookmarks_dirty = false;
                     }
                     self.ui_dirty = true;
-                    self.send_bookmarks(id, Some("Supprimé"));
+                    let msg = self.i18n.t("toast.bm_deleted").to_string();
+                    self.send_bookmarks(id, Some(&msg));
                 }
             }
             "bm_bar_toggle" => {
@@ -3598,10 +3644,13 @@ impl App {
                     Some(n) => {
                         self.bookmarks.save(&self.profile);
                         self.ui_dirty = true;
-                        let msg = format!("{n} favori(s) importé(s)");
+                        let msg = self.i18n.tf("toast.bm_imported", &[("count", &n.to_string())]);
                         self.send_bookmarks(id, Some(&msg));
                     }
-                    None => self.send_bookmarks(id, Some("Impossible de lire ce fichier de favoris")),
+                    None => {
+                        let msg = self.i18n.t("toast.bm_read_err").to_string();
+                        self.send_bookmarks(id, Some(&msg));
+                    }
                 }
             }
             "bm_import_file" => {
@@ -3625,18 +3674,29 @@ impl App {
                     Some(n) => {
                         self.bookmarks.save(&self.profile);
                         self.ui_dirty = true;
-                        let msg = format!("{n} favori(s) importé(s)");
+                        let msg = self.i18n.tf("toast.bm_imported", &[("count", &n.to_string())]);
                         self.send_bookmarks(id, Some(&msg));
                     }
-                    None => self.send_bookmarks(id, Some("Format de fichier non reconnu")),
+                    None => {
+                        let msg = self.i18n.t("toast.bm_format_err").to_string();
+                        self.send_bookmarks(id, Some(&msg));
+                    }
                 }
             }
             "bm_export_html" => {
                 let html = self.bookmarks.export_html();
                 let out = dirs::download_dir().unwrap_or_else(|| self.profile.clone()).join("ferrum-favoris.html");
                 match std::fs::write(&out, html) {
-                    Ok(()) => self.send_bookmarks(id, Some(&format!("Exporté vers {}", out.to_string_lossy()))),
-                    Err(e) => self.send_bookmarks(id, Some(&format!("Échec : {e}"))),
+                    Ok(()) => {
+                        let p = out.to_string_lossy().to_string();
+                        let msg = self.i18n.tf("toast.bm_exported", &[("path", &p)]);
+                        self.send_bookmarks(id, Some(&msg));
+                    }
+                    Err(e) => {
+                        let es = e.to_string();
+                        let msg = self.i18n.tf("toast.fail", &[("err", &es)]);
+                        self.send_bookmarks(id, Some(&msg));
+                    }
                 }
             }
             "hist_get" => {
@@ -3661,7 +3721,7 @@ impl App {
                 if !self.private {
                     self.history.save(&self.profile);
                 }
-                self.toast(format!("{n} entrée(s) supprimée(s)"));
+                self.toast(self.i18n.tf("toast.history_deleted_n", &[("count", &n.to_string())]));
                 self.send_history(id, v["q"].as_str().unwrap_or(""), v["filter_from"].as_u64(), v["filter_to"].as_u64());
             }
             _ => {}
@@ -3758,15 +3818,8 @@ let t=null;new MutationObserver(()=>{if(t)return;t=setTimeout(()=>{t=null;scan(d
 
 fn main() {
     if let Err(e) = run() {
-        // Application fenêtrée sans console : on affiche l'erreur dans une boîte de dialogue.
-        let text = format!(
-            "Ferrum n'a pas pu démarrer.
-
-{e}
-
-Ferrum a besoin du runtime Microsoft Edge WebView2              (présent par défaut sur Windows 11). Il peut être installé depuis :
-             https://developer.microsoft.com/microsoft-edge/webview2/"
-        );
+        let i = i18n::I18n::load("auto", &std::env::temp_dir());
+        let text = i.tf("err.startup", &[("err", &e.to_string())]);
         let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
         let (t, c) = (wide(&text), wide("Ferrum"));
         unsafe {
@@ -3780,12 +3833,17 @@ Ferrum a besoin du runtime Microsoft Edge WebView2              (présent par d�
 fn run() -> anyhow::Result<()> {
     let opts = parse_launch_opts();
     let cfg = Config::load(&opts.profile_dir);
+    let boot_i18n = i18n::I18n::load(&cfg.language, &opts.profile_dir);
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let (r, g, b, _) = parse_hex_color(&cfg.theme.bg);
-    let win_title = if opts.private { "Ferrum (Navigation privée)" } else { "Ferrum" };
+    let win_title = if opts.private {
+        format!("Ferrum ({})", boot_i18n.t("page.private_suffix"))
+    } else {
+        "Ferrum".to_string()
+    };
     let window = WindowBuilder::new()
-        .with_title(win_title)
+        .with_title(&win_title)
         .with_decorations(false)
         .with_undecorated_shadow(true)
         .with_inner_size(LogicalSize::new(1400.0, 900.0))

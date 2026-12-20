@@ -6,6 +6,7 @@
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
+<script src="/i18n.js"></script>
 <style>
 /* Le fond (image éventuelle) est une couche fixe unique : pas de jointure entre le menu et le contenu. */
 #bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; }
@@ -149,16 +150,17 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 <div class="wrap">
 <nav id="nav">
   <div class="brand"><img src="/icon.svg" alt="">Ferrum</div>
-  <a data-s="appearance">Apparence</a>
-  <a data-s="layout">Barre latérale et panneaux</a>
-  <a data-s="home">Page d'accueil</a>
-  <a data-s="behavior">Recherche et démarrage</a>
-  <a data-s="profiles">Profils</a>
-  <a data-s="keys">Raccourcis clavier</a>
-  <a data-s="adblock">Bloqueur</a>
-  <a data-s="extensions">Extensions</a>
-  <a data-s="css">CSS personnalisé</a>
-  <a data-s="data">Données et mémoire</a>
+  <a data-s="appearance" id="na_appearance">Apparence</a>
+  <a data-s="layout" id="na_layout">Barre latérale et panneaux</a>
+  <a data-s="home" id="na_home">Page d'accueil</a>
+  <a data-s="behavior" id="na_behavior">Recherche et démarrage</a>
+  <a data-s="language" id="na_language">Langue</a>
+  <a data-s="profiles" id="na_profiles">Profils</a>
+  <a data-s="keys" id="na_keys">Raccourcis clavier</a>
+  <a data-s="adblock" id="na_adblock">Bloqueur</a>
+  <a data-s="extensions" id="na_extensions">Extensions</a>
+  <a data-s="css" id="na_css">CSS personnalisé</a>
+  <a data-s="data" id="na_data">Données et mémoire</a>
   <div class="grow"></div>
   <div class="ver" id="ver"></div>
 </nav>
@@ -187,7 +189,16 @@ function cssBackground(v) {
   return `url("${v.replace(/^ferrum:\/\/localhost\//, 'http://ferrum.localhost/').replace(/"/g, '%22')}")`;
 }
 
+function applyNavI18n() {
+  document.title = t('page.settings');
+  for (const k of ['appearance', 'layout', 'home', 'behavior', 'language', 'profiles', 'keys', 'adblock', 'extensions', 'css', 'data']) {
+    const el = $('#na_' + k);
+    if (el) el.textContent = t('settings.nav_' + k);
+  }
+  $('#saved').textContent = t('common.saved');
+}
 window.ferrumHello = (d) => {
+  if (d.i18n) { setI18n(d.i18n); applyNavI18n(); }
   const r = document.documentElement.style;
   for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
   const img = (d.settings_background || '').trim();
@@ -198,12 +209,13 @@ window.ferrumSettings = {
   load(d) {
     const first = !D;
     D = d;
+    if (d.i18n) { setI18n(d.i18n); applyNavI18n(); }
     ferrumHello({ theme: d.theme, settings_background: d.config.settings_background, settings_dim: d.config.settings_dim });
     $('#ver').textContent = `Ferrum ${d.version}\nChromium ${d.chromium}`;
     $('#ver').style.whiteSpace = 'pre';
     const editing = document.activeElement && document.activeElement.matches('input,textarea,select');
     cfg = structuredClone(d.config);
-    if (first || !editing || section === 'extensions' || section === 'adblock') render();
+    if (first || !editing || section === 'extensions' || section === 'adblock' || section === 'language') render();
   },
 };
 
@@ -239,9 +251,9 @@ const num = (path, label, h = '') => `<div class="f"><label>${label}${help(h)}</
 const color = (path, label) => `<div class="f"><label>${label}</label><div class="ctl">
   <input type="color" data-bind="${path}" value="${esc(toHex(get(path)))}"><input type="text" data-bind="${path}" value="${esc(get(path))}"></div></div>`;
 const image = (path, label, target, h = '') => `<div class="f"><label>${label}${help(h)}</label><div class="ctl">
-  <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="URL, dégradé CSS ou fichier" style="width:220px">
-  <button class="btn" data-upload="${target}" title="Choisir une image">${icon('image')}</button>
-  <button class="btn" data-clear="${path}" title="Retirer">${icon('x')}</button></div></div>`;
+  <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${esc(t('settings.bg_ph'))}" style="width:220px">
+  <button class="btn" data-upload="${target}" title="${esc(t('settings.bg_pick'))}">${icon('image')}</button>
+  <button class="btn" data-clear="${path}" title="${esc(t('settings.bg_clear'))}">${icon('x')}</button></div></div>`;
 function fmtVal(v, unit) { return unit === '%' ? Math.round(v * 100) + '%' : v + unit; }
 function toHex(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : '#000000'; }
 
@@ -289,173 +301,184 @@ const S = {
   appearance: () => {
     const def = D.presets[0] || cfg.theme;
     return `
-    <h1>Apparence</h1>
-    <p class="fdesc">Personnalisez les couleurs, les contrastes et la silhouette générale de Ferrum. L'aperçu ci-dessous compare l'apparence d'origine et vos réglages actuels en direct.</p>
+    <h1>${esc(t('settings.app_title'))}</h1>
+    <p class="fdesc">${esc(t('settings.app_intro'))}</p>
     <div class="compare">
-      <div class="cmp-card"><div class="clabel"><span>Avant (thème d'origine)</span><span>${esc(def.name)}</span></div>${miniWin(def, { pos: 'left', mode: 'full', sbStyle: 'flat', tabStyle: 'fill' })}</div>
-      <div class="cmp-card"><div class="clabel"><span>Après (votre aperçu actuel)</span><span>${esc(cfg.theme.name)}</span></div><div id="live-preview">${miniWin(cfg.theme)}</div></div>
+      <div class="cmp-card"><div class="clabel"><span>${esc(t('settings.before_label'))}</span><span>${esc(def.name)}</span></div>${miniWin(def, { pos: 'left', mode: 'full', sbStyle: 'flat', tabStyle: 'fill' })}</div>
+      <div class="cmp-card"><div class="clabel"><span>${esc(t('settings.after_label'))}</span><span>${esc(cfg.theme.name)}</span></div><div id="live-preview">${miniWin(cfg.theme)}</div></div>
     </div>
-    <h2>Thèmes prêts à l'emploi</h2>
-    <p class="fdesc">Choisissez une palette complète en un clic. Vous pouvez ensuite affiner chaque couleur individuellement.</p>
+    <h2>${esc(t('settings.presets'))}</h2>
+    <p class="fdesc">${esc(t('settings.presets_desc'))}</p>
     <div class="presets">${D.presets.map((p, i) => `
       <button class="preset ${p.name === cfg.theme.name ? 'on' : ''}" data-preset="${i}"><i style="background:${esc(p.bg)}"><b style="background:${esc(p.accent)}"></b></i>${esc(p.name)}</button>`).join('')}</div>
-    <h2>Couleurs personnalisées</h2>
-    <div class="colors">${color('theme.accent', 'Couleur d\'accent')}${color('theme.bg', 'Arrière-plan principal')}${color('theme.surface', 'Surface des panneaux')}${color('theme.surface_hover', 'Élément survolé ou actif')}
-      ${color('theme.text', 'Texte principal')}${color('theme.text_muted', 'Texte secondaire')}${color('theme.border', 'Contour des séparations')}</div>
-    ${select('theme.mode', 'Ambiance lumineuse', [['dark', 'Sombre'], ['light', 'Clair']], 'Indique également aux sites web si vous préférez un affichage sombre ou clair.')}
-    <h2>Images d'arrière-plan</h2>
-    ${image('theme.bg_image', 'Fond autour des pages', 'ui', 'Image ou dégradé visible derrière la barre d\'onglets et dans les marges.')}
-    ${image('settings_background', 'Fond de cette page', 'settings', 'Image décorative affichée derrière les paramètres de Ferrum.')}
-    ${range('settings_dim', 'Voile d\'assombrissement', 0, 0.9, 0.05, '%', 'Assombrit l\'image des paramètres pour garder les textes bien lisibles.')}
-    <h2>Formes et lisibilité</h2>
-    ${range('theme.radius', 'Arrondi des coins', 0, 16, 1, 'px', 'Contrôle la douceur des coins des onglets, boutons et cadres de page.')}
-    ${range('theme.gap', 'Espace entre les panneaux', 0, 20, 1, 'px', 'Marge visible entre la barre d\'onglets et les pages ouvertes.')}
-    ${range('theme.pane_border', 'Épaisseur des bordures', 0, 3, 1, 'px', 'Largeur du filet entourant chaque page (0 pour un aspect sans cadre).')}
-    ${range('theme.font_size', 'Taille du texte de l\'interface', 11, 16, 1, 'px', 'Ajuste la taille des titres d\'onglets, menus et boutons.')}
-    ${text('theme.font_family', 'Police de caractères', 'Liste de polices système séparées par des virgules.', 'Segoe UI, system-ui')}`;
+    <h2>${esc(t('settings.colors'))}</h2>
+    <div class="colors">${color('theme.accent', esc(t('settings.c_accent')))}${color('theme.bg', esc(t('settings.c_bg')))}${color('theme.surface', esc(t('settings.c_surface')))}${color('theme.surface_hover', esc(t('settings.c_hover')))}
+      ${color('theme.text', esc(t('settings.c_text')))}${color('theme.text_muted', esc(t('settings.c_muted')))}${color('theme.border', esc(t('settings.c_border')))}</div>
+    ${select('theme.mode', esc(t('settings.mode')), [['dark', t('settings.mode_dark')], ['light', t('settings.mode_light')]], esc(t('settings.mode_desc')))}
+    <h2>${esc(t('settings.bgs'))}</h2>
+    ${image('theme.bg_image', esc(t('settings.bg_ui')), 'ui', esc(t('settings.bg_ui_desc')))}
+    ${image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc')))}
+    ${range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc')))}
+    <h2>${esc(t('settings.shapes'))}</h2>
+    ${range('theme.radius', esc(t('settings.radius')), 0, 16, 1, 'px', esc(t('settings.radius_desc')))}
+    ${range('theme.gap', esc(t('settings.gap')), 0, 20, 1, 'px', esc(t('settings.gap_desc')))}
+    ${range('theme.pane_border', esc(t('settings.pane_border')), 0, 3, 1, 'px', esc(t('settings.pane_border_desc')))}
+    ${range('theme.font_size', esc(t('settings.font_size')), 11, 16, 1, 'px', esc(t('settings.font_size_desc')))}
+    ${text('theme.font_family', esc(t('settings.font_family')), esc(t('settings.font_family_desc')), 'Segoe UI, system-ui')}`;
   },
   layout: () => {
     const den = curDensity();
     return `
-    <h1>Barre d'onglets et disposition</h1>
-    <h2>Position de la barre d'onglets</h2>
-    <p class="fdesc">Choisissez où ranger vos onglets et dossiers : verticalement sur un côté (style Zen) ou horizontalement en haut (style classique).</p>
+    <h1>${esc(t('settings.lay_title'))}</h1>
+    <h2>${esc(t('settings.lay_pos'))}</h2>
+    <p class="fdesc">${esc(t('settings.lay_pos_desc'))}</p>
     <div class="cards">
       <button class="pcard ${cfg.theme.sidebar_position === 'left' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="left">
         <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
-        <strong>À gauche</strong><small>Onglets verticaux faciles à lire même en grand nombre.</small>
+        <strong>${esc(t('settings.pos_left'))}</strong><small>${esc(t('settings.pos_left_d'))}</small>
       </button>
       <button class="pcard ${cfg.theme.sidebar_position === 'right' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="right">
         <div class="schem r"><div class="s-sb"></div><div class="s-main"></div></div>
-        <strong>À droite</strong><small>Libère le bord gauche et rapproche la barre de la main droite.</small>
+        <strong>${esc(t('settings.pos_right'))}</strong><small>${esc(t('settings.pos_right_d'))}</small>
       </button>
       <button class="pcard ${cfg.theme.sidebar_position === 'top' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="top">
         <div class="schem col"><div class="s-sb top"></div><div class="s-main"></div></div>
-        <strong>En haut</strong><small>Barre horizontale classique sur toute la largeur de l'écran.</small>
+        <strong>${esc(t('settings.pos_top'))}</strong><small>${esc(t('settings.pos_top_d'))}</small>
       </button>
     </div>
-    <h2>Affichage de la barre d'onglets</h2>
+    <h2>${esc(t('settings.lay_mode'))}</h2>
     <div class="cards">
       <button class="pcard ${cfg.sidebar_mode === 'full' ? 'on' : ''}" data-setval="sidebar_mode" data-val="full">
         <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
-        <strong>Complète</strong><small>Affiche les icônes, les titres et les dossiers complets.</small>
+        <strong>${esc(t('settings.mode_full'))}</strong><small>${esc(t('settings.mode_full_d'))}</small>
       </button>
       <button class="pcard ${cfg.sidebar_mode === 'icons' ? 'on' : ''}" data-setval="sidebar_mode" data-val="icons">
         <div class="schem"><div class="s-sb ic"></div><div class="s-main"></div></div>
-        <strong>Icônes seules</strong><small>Gagne de la place en affichant uniquement les icônes (croix au survol).</small>
+        <strong>${esc(t('settings.mode_icons'))}</strong><small>${esc(t('settings.mode_icons_d'))}</small>
       </button>
       <button class="pcard ${cfg.sidebar_mode === 'hidden' ? 'on' : ''}" data-setval="sidebar_mode" data-val="hidden">
         <div class="schem"><div class="s-main"></div></div>
-        <strong>Masquée</strong><small>Plein espace pour la page ; survoler le bord fait réapparaître la barre.</small>
+        <strong>${esc(t('settings.mode_hidden'))}</strong><small>${esc(t('settings.mode_hidden_d'))}</small>
       </button>
     </div>
-    <h2>Densité de l'interface</h2>
+    <h2>${esc(t('settings.density'))}</h2>
     <div class="cards">
       <button class="pcard ${den === 'compact' ? 'on' : ''}" data-density="compact">
         <div class="schem"><div class="s-main" style="gap:2px"><div class="s-row" style="height:4px"></div><div class="s-row act" style="height:4px"></div><div class="s-row" style="height:4px"></div><div class="s-row" style="height:4px"></div></div></div>
-        <strong>Compacte</strong><small>Affiche davantage d'onglets à l'écran avec moins de marges.</small>
+        <strong>${esc(t('settings.den_compact'))}</strong><small>${esc(t('settings.den_compact_d'))}</small>
       </button>
       <button class="pcard ${den === 'normal' ? 'on' : ''}" data-density="normal">
         <div class="schem"><div class="s-main" style="gap:4px"><div class="s-row" style="height:6px"></div><div class="s-row act" style="height:6px"></div><div class="s-row" style="height:6px"></div></div></div>
-        <strong>Normale</strong><small>Équilibre recommandé entre confort visuel et densité.</small>
+        <strong>${esc(t('settings.den_normal'))}</strong><small>${esc(t('settings.den_normal_d'))}</small>
       </button>
       <button class="pcard ${den === 'comfortable' ? 'on' : ''}" data-density="comfortable">
         <div class="schem"><div class="s-main" style="gap:6px"><div class="s-row" style="height:9px"></div><div class="s-row act" style="height:9px"></div></div></div>
-        <strong>Confortable</strong><small>Boutons et onglets plus grands, idéals sur grand écran.</small>
+        <strong>${esc(t('settings.den_comfortable'))}</strong><small>${esc(t('settings.den_comfortable_d'))}</small>
       </button>
     </div>
-    <h2>Style de l'onglet sélectionné</h2>
+    <h2>${esc(t('settings.tab_style'))}</h2>
     <div class="cards">
       <button class="pcard ${cfg.theme.tab_style === 'fill' ? 'on' : ''}" data-setval="theme.tab_style" data-val="fill">
         <div class="schem"><div class="s-main"><div class="s-row act" style="height:12px"></div><div class="s-row" style="height:10px"></div></div></div>
-        <strong>Fond plein</strong><small>Met l'onglet actif en avant par une teinte de fond nette.</small>
+        <strong>${esc(t('settings.ts_fill'))}</strong><small>${esc(t('settings.ts_fill_d'))}</small>
       </button>
       <button class="pcard ${cfg.theme.tab_style === 'bar' ? 'on' : ''}" data-setval="theme.tab_style" data-val="bar">
         <div class="schem"><div class="s-main"><div class="s-row" style="height:12px;border-left:3px solid var(--accent)"></div><div class="s-row" style="height:10px"></div></div></div>
-        <strong>Trait latéral</strong><small>Un repère discret de la couleur d'accent souligne la sélection.</small>
+        <strong>${esc(t('settings.ts_bar'))}</strong><small>${esc(t('settings.ts_bar_d'))}</small>
       </button>
       <button class="pcard ${cfg.theme.tab_style === 'outline' ? 'on' : ''}" data-setval="theme.tab_style" data-val="outline">
         <div class="schem"><div class="s-main"><div class="s-row" style="height:12px;background:transparent;border:1px solid var(--accent)"></div><div class="s-row" style="height:10px"></div></div></div>
-        <strong>Contour</strong><small>Encadre l'onglet sélectionné sans alourdir le fond.</small>
+        <strong>${esc(t('settings.ts_outline'))}</strong><small>${esc(t('settings.ts_outline_d'))}</small>
       </button>
     </div>
-    <h2>Affinement de la barre</h2>
-    ${range('theme.sidebar_width', 'Largeur de la barre verticale', 180, 520, 1, 'px', 'Largeur lorsqu\'elle est en mode complet (aussi réglable à la souris).')}
-    ${select('theme.sidebar_style', 'Habillage de la barre', [['flat', 'Fondu dans la fenêtre'], ['card', 'Carte séparée']], 'Choisissez si la barre partage le fond de la fenêtre ou forme un panneau encadré.')}
-    ${range('theme.tab_height', 'Hauteur de chaque onglet', 24, 44, 1, 'px', 'Espace vertical attribué à chaque ligne d\'onglet.')}
-    <h2>Vue fractionnée (plusieurs pages côte à côte)</h2>
-    <p class="fdesc">Maintenez Ctrl en cliquant sur un onglet pour afficher jusqu'à 4 pages ensemble.</p>
+    <h2>${esc(t('settings.lay_refine'))}</h2>
+    ${range('theme.sidebar_width', esc(t('settings.sb_width')), 180, 520, 1, 'px', esc(t('settings.sb_width_desc')))}
+    ${select('theme.sidebar_style', esc(t('settings.sb_style')), [['flat', t('settings.sb_flat')], ['card', t('settings.sb_card')]], esc(t('settings.sb_style_desc')))}
+    ${range('theme.tab_height', esc(t('settings.tab_height')), 24, 44, 1, 'px', esc(t('settings.tab_height_desc')))}
+    <h2>${esc(t('settings.split_title'))}</h2>
+    <p class="fdesc">${esc(t('settings.split_desc'))}</p>
     <div class="cards">
       <button class="pcard ${cfg.split_layout === 'cols' ? 'on' : ''}" data-setval="split_layout" data-val="cols">
         <div class="schem"><div class="s-box hi"></div><div class="s-box"></div></div>
-        <strong>Colonnes</strong><small>Pages rangées côte à côte de gauche à droite.</small>
+        <strong>${esc(t('settings.sp_cols'))}</strong><small>${esc(t('settings.sp_cols_d'))}</small>
       </button>
       <button class="pcard ${cfg.split_layout === 'rows' ? 'on' : ''}" data-setval="split_layout" data-val="rows">
         <div class="schem col"><div class="s-box hi"></div><div class="s-box"></div></div>
-        <strong>Lignes</strong><small>Pages empilées verticalement l'une sous l'autre.</small>
+        <strong>${esc(t('settings.sp_rows'))}</strong><small>${esc(t('settings.sp_rows_d'))}</small>
       </button>
       <button class="pcard ${cfg.split_layout === 'grid' ? 'on' : ''}" data-setval="split_layout" data-val="grid">
         <div class="schem grid2"><div class="s-box hi"></div><div class="s-box"></div><div class="s-box"></div><div class="s-box"></div></div>
-        <strong>Grille</strong><small>Disposition en 2×2 pour suivre 3 ou 4 pages en même temps.</small>
+        <strong>${esc(t('settings.sp_grid'))}</strong><small>${esc(t('settings.sp_grid_d'))}</small>
       </button>
       <button class="pcard ${cfg.split_layout === 'main' ? 'on' : ''}" data-setval="split_layout" data-val="main">
         <div class="schem"><div class="s-box hi" style="flex:1.4"></div><div class="s-stack"><div class="s-box"></div><div class="s-box"></div></div></div>
-        <strong>Principal + pile</strong><small>Une grande page principale à gauche et les autres empilées à droite.</small>
+        <strong>${esc(t('settings.sp_main'))}</strong><small>${esc(t('settings.sp_main_d'))}</small>
       </button>
     </div>
-    <h2>Barres d'outils</h2>
-    ${sw('compact', 'Mode compact (masquer les barres d\'adresse)', 'Remplace la barre au-dessus de chaque page par une fine barre de titre en haut.')}
-    ${sw('show_bookmarks_bar', 'Afficher la barre de favoris', 'Ajoute une ligne d\'accès rapide à vos favoris principaux (Ctrl+Alt+F).')}
-    ${range('theme.toolbar_height', 'Hauteur des barres d\'adresse', 28, 48, 1, 'px', 'Taille verticale de la barre de navigation au-dessus de chaque page.')}
-    ${select('devtools_dock', 'Position des outils de développement', [['bottom', 'Ancrés en bas'], ['right', 'Ancrés à droite']], 'Ouvre l\'inspecteur web intégré dans la fenêtre (Ctrl+Maj+I ou F12).')}`;
+    <h2>${esc(t('settings.toolbars'))}</h2>
+    ${sw('compact', esc(t('settings.compact')), esc(t('settings.compact_desc')))}
+    ${sw('show_bookmarks_bar', esc(t('settings.bm_bar')), esc(t('settings.bm_bar_desc')))}
+    ${range('theme.toolbar_height', esc(t('settings.tb_height')), 28, 48, 1, 'px', esc(t('settings.tb_height_desc')))}
+    ${select('devtools_dock', esc(t('settings.dt_dock')), [['bottom', t('settings.dt_bottom')], ['right', t('settings.dt_right')]], esc(t('settings.dt_dock_desc')))}`;
   },
   home: () => `
-    <h1>Page d'accueil</h1>
-    <h2>Fond d'écran</h2>
-    ${image('newtab.background', 'Image ou dégradé de fond', 'newtab', 'Choisissez une image sur votre ordinateur, un lien web ou un dégradé CSS.')}
-    ${range('newtab.dim', 'Assombrissement de l\'image', 0, 0.9, 0.05, '%', 'Assombrit le fond pour que l\'horloge et les raccourcis ressortent clairement.')}
-    ${range('newtab.blur', 'Flou de l\'image', 0, 30, 1, 'px', 'Applique un léger flou d\'arrière-plan pour un rendu plus calme.')}
-    <h2>Éléments affichés</h2>
-    ${sw('newtab.show_clock', 'Afficher l\'horloge', 'Affiche l\'heure locale en grand au centre de la page d\'accueil.')}
-    ${text('newtab.greeting', 'Message de bienvenue', 'Texte affiché sous l\'horloge (laissez vide pour ne rien afficher).', 'Bonjour')}
-    ${sw('newtab.show_search', 'Afficher le champ de recherche', 'Permet de lancer une recherche ou d\'ouvrir un site dès l\'accueil.')}
-    ${sw('newtab.show_dial', 'Afficher les raccourcis rapides', 'Affiche la grille de vos sites favoris sous la barre de recherche.')}
-    ${select('newtab.align', 'Position sur la page', [['center', 'Centré'], ['top', 'En haut']], 'Aligne le contenu au milieu de l\'écran ou plutôt vers le haut.')}
-    <div class="f col"><label>Liste des raccourcis rapides<small>Indiquez un site par ligne au format : Nom du site | https://adresse.fr</small></label>
+    <h1>${esc(t('settings.home_title'))}</h1>
+    <h2>${esc(t('settings.home_bg_sec'))}</h2>
+    ${image('newtab.background', esc(t('settings.home_bg')), 'newtab', esc(t('settings.home_bg_desc')))}
+    ${range('newtab.dim', esc(t('settings.home_dim')), 0, 0.9, 0.05, '%', esc(t('settings.home_dim_desc')))}
+    ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
+    <h2>${esc(t('settings.home_content'))}</h2>
+    ${sw('newtab.show_clock', esc(t('settings.home_clock')), esc(t('settings.home_clock_desc')))}
+    ${text('newtab.greeting', esc(t('settings.home_greet')), esc(t('settings.home_greet_desc')), t('settings.home_greet_ph'))}
+    ${sw('newtab.show_search', esc(t('settings.home_search')), esc(t('settings.home_search_desc')))}
+    ${sw('newtab.show_dial', esc(t('settings.home_dial')), esc(t('settings.home_dial_desc')))}
+    ${select('newtab.align', esc(t('settings.home_align')), [['center', t('settings.align_center')], ['top', t('settings.align_top')]], esc(t('settings.home_align_desc')))}
+    <div class="f col"><label>${esc(t('settings.home_dial_list'))}<small>${esc(t('settings.home_dial_list_desc'))}</small></label>
     <textarea rows="6" id="dial">${esc(cfg.speed_dial.map((d) => `${d.title} | ${d.url}`).join('\n'))}</textarea></div>
-    ${text('new_tab_url', 'Page ouverte par défaut', 'Laissez ferrum://newtab pour utiliser cet accueil, ou entrez une adresse web.')}`,
+    ${text('new_tab_url', esc(t('settings.home_url')), esc(t('settings.home_url_desc')))}`,
   behavior: () => `
-    <h1>Recherche et démarrage</h1>
-    <h2>Moteur de recherche</h2>
-    <div class="f"><label>Moteur par défaut<small>Utilisé lorsque vous tapez des mots-clés dans la barre d'adresse.</small></label><select id="engine">${SEARCH.map(([n, u]) => `<option value="${esc(u)}" ${cfg.search_url === u ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="" ${SEARCH.some(([, u]) => u === cfg.search_url) ? '' : 'selected'}>Autre</option></select></div>
-    ${text('search_url', 'Adresse de recherche personnalisée', 'Le symbole %s est remplacé automatiquement par les mots que vous recherchez.')}
-    <h2>Au lancement de Ferrum</h2>
-    ${sw('restore_session', 'Rouvrir mes onglets précédents', 'Restaure automatiquement vos onglets, dossiers et vues fractionnées à l\'ouverture.')}
-    <h2>Performances et carte graphique</h2>
-    <p class="fdesc">Ces réglages s'appliquent au moteur Chromium lors du prochain redémarrage de Ferrum.</p>
+    <h1>${esc(t('settings.beh_title'))}</h1>
+    <h2>${esc(t('settings.beh_search'))}</h2>
+    <div class="f"><label>${esc(t('settings.beh_engine'))}<small>${esc(t('settings.beh_engine_desc'))}</small></label><select id="engine">${SEARCH.map(([n, u]) => `<option value="${esc(u)}" ${cfg.search_url === u ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="" ${SEARCH.some(([, u]) => u === cfg.search_url) ? '' : 'selected'}>${esc(t('settings.beh_other'))}</option></select></div>
+    ${text('search_url', esc(t('settings.beh_url')), esc(t('settings.beh_url_desc')))}
+    <h2>${esc(t('settings.beh_startup'))}</h2>
+    ${sw('restore_session', esc(t('settings.beh_restore')), esc(t('settings.beh_restore_desc')))}
+    <h2>${esc(t('settings.beh_gpu'))}</h2>
+    <p class="fdesc">${esc(t('settings.beh_gpu_desc'))}</p>
     <div class="cards">
       <button class="pcard ${cfg.gpu_preference === 'auto' ? 'on' : ''}" data-setval="gpu_preference" data-val="auto">
-        <strong>Automatique</strong><small>Laisse Windows choisir la carte graphique adaptée (recommandé).</small>
+        <strong>${esc(t('settings.gpu_auto'))}</strong><small>${esc(t('settings.gpu_auto_d'))}</small>
       </button>
       <button class="pcard ${cfg.gpu_preference === 'low_power' ? 'on' : ''}" data-setval="gpu_preference" data-val="low_power">
-        <strong>Économie d'énergie</strong><small>Privilégie la puce graphique intégrée pour prolonger la batterie.</small>
+        <strong>${esc(t('settings.gpu_low'))}</strong><small>${esc(t('settings.gpu_low_d'))}</small>
       </button>
       <button class="pcard ${cfg.gpu_preference === 'high_performance' ? 'on' : ''}" data-setval="gpu_preference" data-val="high_performance">
-        <strong>Haute performance</strong><small>Privilégie la carte graphique dédiée pour les sites 3D et vidéos lourdes.</small>
+        <strong>${esc(t('settings.gpu_high'))}</strong><small>${esc(t('settings.gpu_high_d'))}</small>
       </button>
     </div>
-    ${D.gpu_restart_needed ? `<div class="f" style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border))"><label style="color:var(--accent)">Redémarrage requis<small>La nouvelle préférence de carte graphique sera active dès le prochain lancement.</small></label><button class="btn primary" data-do="restart_app">Redémarrer maintenant</button></div>` : ''}
-    ${sw('smooth_scrolling', 'Défilement fluide des pages', 'Adoucit le mouvement lorsque vous faites défiler avec la molette ou le pavé tactile.')}
-    ${sw('force_dark_pages', 'Mode sombre automatique sur tous les sites', 'Assombrit aussi les sites qui ne proposent pas de thème sombre natif (redémarrage requis).')}
-    ${text('user_agent', 'Identifiant du navigateur (User-Agent)', 'Laissez vide pour utiliser l\'identifiant Chromium standard. Utile uniquement pour le dépannage.', '')}
-    ${text('extra_browser_args', 'Options avancées du moteur', 'Arguments supplémentaires transmis au démarrage de Chromium (utilisateurs avertis).', '--lang=fr')}`,
+    ${D.gpu_restart_needed ? `<div class="f" style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border))"><label style="color:var(--accent)">${esc(t('settings.gpu_restart'))}<small>${esc(t('settings.gpu_restart_desc'))}</small></label><button class="btn primary" data-do="restart_app">${esc(t('common.restart_now'))}</button></div>` : ''}
+    ${sw('smooth_scrolling', esc(t('settings.smooth')), esc(t('settings.smooth_desc')))}
+    ${sw('force_dark_pages', esc(t('settings.force_dark')), esc(t('settings.force_dark_desc')))}
+    ${text('user_agent', esc(t('settings.ua')), esc(t('settings.ua_desc')), '')}
+    ${text('extra_browser_args', esc(t('settings.args')), esc(t('settings.args_desc')), '--lang=fr')}`,
+  language: () => {
+    const langs = D.languages || [{ code: 'fr', native_name: 'Français' }, { code: 'en', native_name: 'English' }];
+    const opts = [['auto', t('settings.lang_auto')], ...langs.map((l) => [l.code, l.native_name + (l.builtin ? '' : ' (community)')])];
+    return `
+    <h1>${esc(t('settings.lang_title'))}</h1>
+    <p class="fdesc">${esc(t('settings.lang_desc'))}</p>
+    ${select('language', esc(t('settings.lang_label')), opts, esc(t('settings.lang_label_desc')))}
+    <div class="note">${esc(t('settings.lang_detected', { lang: (I18N.lang || 'en').toUpperCase() }))}</div>
+    <h2>${esc(t('settings.lang_contrib_title'))}</h2>
+    <div class="note">${t('settings.lang_contrib_desc')}</div>`;
+  },
   profiles: () => {
     const P_COLORS = ['#7ea6e0', '#6cb6c9', '#9cb88a', '#d9b86a', '#d98b6a', '#d47a8b', '#a78bfa', '#8a8a8a'];
     const profs = D.profiles || [];
     const active = D.profile_id || 'default';
     return `
-    <h1>Profils</h1>
-    <div class="note">Chaque profil dispose de ses propres cookies, sessions, extensions, favoris et historique.</div>
+    <h1>${esc(t('settings.prof_title'))}</h1>
+    <div class="note">${esc(t('settings.prof_desc'))}</div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px">
       ${profs.map((p) => `
         <div class="ext" data-profcard="${esc(p.id)}">
@@ -463,7 +486,7 @@ const S = {
           <div class="info">
             <div style="display:flex;align-items:center;gap:8px">
               <input type="text" data-pname="${esc(p.id)}" value="${esc(p.name)}" style="height:28px;width:180px">
-              ${p.id === active ? '<span style="font-size:11px;color:var(--accent);font-weight:600">Actif</span>' : ''}
+              ${p.id === active ? `<span style="font-size:11px;color:var(--accent);font-weight:600">${esc(t('common.active'))}</span>` : ''}
             </div>
             <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap">
               <span style="display:flex;gap:4px">${P_COLORS.map((c) => `<button type="button" data-pcolor="${esc(p.id)}" data-val="${esc(c)}" style="width:16px;height:16px;border-radius:50%;border:2px solid ${p.color === c ? 'var(--text)' : 'transparent'};background:${esc(c)};padding:0"></button>`).join('')}</span>
@@ -471,87 +494,85 @@ const S = {
             </div>
           </div>
           <div class="acts">
-            <button class="btn" data-psave="${esc(p.id)}">Enregistrer</button>
-            ${p.id !== active ? `<button class="btn primary" data-pswitch="${esc(p.id)}">Basculer</button>` : ''}
-            <button class="btn" data-popen="${esc(p.id)}" title="Nouvelle fenêtre">${icon('split')}</button>
-            ${profs.length > 1 ? `<button class="btn danger" data-pdel="${esc(p.id)}" title="Supprimer">${icon('trash')}</button>` : ''}
+            <button class="btn" data-psave="${esc(p.id)}">${esc(t('common.save'))}</button>
+            ${p.id !== active ? `<button class="btn primary" data-pswitch="${esc(p.id)}">${esc(t('settings.prof_switch'))}</button>` : ''}
+            <button class="btn" data-popen="${esc(p.id)}" title="${esc(t('settings.prof_newwin'))}">${icon('split')}</button>
+            ${profs.length > 1 ? `<button class="btn danger" data-pdel="${esc(p.id)}" title="${esc(t('common.delete'))}">${icon('trash')}</button>` : ''}
           </div>
         </div>`).join('')}
     </div>
-    <h2>Créer un profil</h2>
+    <h2>${esc(t('settings.prof_create'))}</h2>
     <div class="f col">
       <div class="ctl" style="flex-wrap:wrap">
-        <input type="text" id="newpname" placeholder="Ex. Travail, Perso, Jeux…" style="width:220px">
+        <input type="text" id="newpname" placeholder="${esc(t('settings.prof_name_ph'))}" style="width:220px">
         <select id="newpcolor">${P_COLORS.map((c) => `<option value="${c}">${c}</option>`).join('')}</select>
         <select id="newpicon">${(window.PROFILE_ICONS || ['user','home','work']).map((ic) => `<option value="${ic}">${ic}</option>`).join('')}</select>
-        <button class="btn primary" data-do="profile_create">Créer</button>
+        <button class="btn primary" data-do="profile_create">${esc(t('settings.prof_create_btn'))}</button>
       </div>
     </div>`;
   },
   keys: () => `
-    <h1>Raccourcis clavier</h1>
-    <p class="fdesc">Cliquez sur « Ajouter » puis appuyez sur la combinaison souhaitée pour personnaliser ou remplacer un raccourci.</p>
+    <h1>${esc(t('settings.keys_title'))}</h1>
+    <p class="fdesc">${esc(t('settings.keys_desc'))}</p>
     <table class="keys">${D.actions.map((a) => `
-      <tr><td>${esc(a.label)}</td><td>${(cfg.keybindings[a.id] || []).map((k, i) => `<span class="chip">${esc(k)}<button data-delkey="${a.id}" data-i="${i}" title="Retirer">${icon('x')}</button></span>`).join('')}
-      ${recording === a.id ? '<span class="chip rec">Appuyez sur une combinaison… (Échap pour annuler)</span>' : `<button class="add" data-addkey="${a.id}">Ajouter</button>`}</td></tr>`).join('')}
+      <tr><td>${esc(a.label)}</td><td>${(cfg.keybindings[a.id] || []).map((k, i) => `<span class="chip">${esc(k)}<button data-delkey="${a.id}" data-i="${i}" title="${esc(t('common.remove'))}">${icon('x')}</button></span>`).join('')}
+      ${recording === a.id ? `<span class="chip rec">${esc(t('settings.keys_rec'))}</span>` : `<button class="add" data-addkey="${a.id}">${esc(t('common.add'))}</button>`}</td></tr>`).join('')}
     </table>
-    <div class="btns"><button class="btn" data-do="settings_reset_keys">Raccourcis par défaut</button></div>`,
+    <div class="btns"><button class="btn" data-do="settings_reset_keys">${esc(t('settings.keys_reset'))}</button></div>`,
   adblock: () => `
-    <h1>Bloqueur</h1>
-    <div class="note">${(D.adblock_total || 0).toLocaleString('fr-FR')} requêtes bloquées depuis le lancement. Moteur adblock-rust, listes EasyList et uBlock Origin, scriptlets et redirections compris.</div>
-    ${sw('adblock.enabled', 'Bloqueur de publicités activé', 'Filtre les publicités, traqueurs et scripts indésirables sur l\'ensemble de vos sites.')}
-    ${sw('adblock.cosmetic', 'Masquer les encarts publicitaires vides', 'Cache automatiquement les zones de page réservées aux bannières publicitaires.')}
-    ${num('adblock.update_interval_hours', 'Fréquence de mise à jour des listes (heures)', 'Intervalle entre deux téléchargements automatiques des listes de filtres.')}
-    <h2>Listes</h2>
-    <div class="f col"><label>Adresses des listes<small>Une par ligne, format AdBlock / uBlock ou hosts</small></label>
+    <h1>${esc(t('settings.ab_title'))}</h1>
+    <div class="note">${esc(t('settings.ab_stats', { count: (D.adblock_total || 0).toLocaleString(fmtLocale()) }))}</div>
+    ${sw('adblock.enabled', esc(t('settings.ab_enabled')), esc(t('settings.ab_enabled_desc')))}
+    ${sw('adblock.cosmetic', esc(t('settings.ab_cosmetic')), esc(t('settings.ab_cosmetic_desc')))}
+    ${num('adblock.update_interval_hours', esc(t('settings.ab_interval')), esc(t('settings.ab_interval_desc')))}
+    <h2>${esc(t('settings.ab_lists'))}</h2>
+    <div class="f col"><label>${esc(t('settings.ab_lists_label'))}<small>${esc(t('settings.ab_lists_desc'))}</small></label>
     <textarea rows="8" id="lists">${esc(cfg.adblock.lists.join('\n'))}</textarea></div>
     <div class="btns">${EXTRA_LISTS.map(([n, u]) => `<button class="btn" data-addlist="${esc(u)}" ${cfg.adblock.lists.includes(u) ? 'disabled' : ''}>${icon('plus')}${esc(n)}</button>`).join('')}</div>
-    <div class="btns"><button class="btn primary" data-do="adblock_update" ${D.adblock_building ? 'disabled' : ''}>${D.adblock_building ? 'Mise à jour…' : 'Mettre à jour maintenant'}</button></div>
+    <div class="btns"><button class="btn primary" data-do="adblock_update" ${D.adblock_building ? 'disabled' : ''}>${esc(D.adblock_building ? t('settings.ab_updating') : t('settings.ab_update_now'))}</button></div>
     ${D.adblock_report ? `<div class="report">${esc(D.adblock_report)}</div>` : ''}
-    <h2>Règles personnelles</h2>
-    <div class="f col"><label>Syntaxe uBlock / AdBlock<small>Ex. ||exemple.com^ ou exemple.com##.banniere</small></label>
+    <h2>${esc(t('settings.ab_custom'))}</h2>
+    <div class="f col"><label>${esc(t('settings.ab_custom_label'))}<small>${esc(t('settings.ab_custom_desc'))}</small></label>
     <textarea rows="6" id="rules" placeholder="||tracker.example^">${esc(cfg.adblock.custom_rules)}</textarea></div>
-    <div class="f col"><label>Sites exclus<small>Un domaine par ligne</small></label>
+    <div class="f col"><label>${esc(t('settings.ab_allow'))}<small>${esc(t('settings.ab_allow_desc'))}</small></label>
     <textarea rows="4" id="allow">${esc(cfg.adblock.allowlist.join('\n'))}</textarea></div>
-    <h2>Éléments autorisés au cas par cas</h2>
+    <h2>${esc(t('settings.ab_exceptions'))}</h2>
     ${(cfg.adblock.exceptions || []).length
-      ? (cfg.adblock.exceptions || []).map((x, i) => `<div class="f"><label>${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<small>Sur ${esc(x.page_host || 'tous les sites')}</small></label><button class="btn danger" data-delex="${i}">Retirer</button></div>`).join('')
-      : '<div class="note">Aucune exception individuelle enregistrée. Cliquez sur le bouclier pour autoriser un domaine précis.</div>'}`,
+      ? (cfg.adblock.exceptions || []).map((x, i) => `<div class="f"><label>${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<small>${esc(t('settings.ab_ex_site', { host: x.page_host || t('settings.ab_ex_all') }))}</small></label><button class="btn danger" data-delex="${i}">${esc(t('common.remove'))}</button></div>`).join('')
+      : `<div class="note">${esc(t('settings.ab_ex_none'))}</div>`}`,
   extensions: () => `
-    <h1>Extensions</h1>
-    <div class="inline"><input id="extin" placeholder="Adresse Chrome Web Store, identifiant, ou dossier d'une extension décompressée">
-    <button class="btn primary" data-do="ext_install">Installer</button></div>
-    <div class="note"><strong>uBlock Origin Lite</strong> (édition Manifest V3 officielle de uBlock Origin) et <strong>Privacy Badger</strong> sont préinstallés par défaut et désactivables à tout moment, en complément du moteur natif <code>adblock-rust</code> de Ferrum.
-    Sur une fiche de <a href="https://chromewebstore.google.com">chromewebstore.google.com</a>, cliquez sur « Ajouter à Chrome » ou sur « Ajouter à Ferrum » dans la barre d'adresse.
-    WebView2 ne prend en charge que les extensions Manifest V3.</div>
-    <div class="btns"><button class="btn" data-do="ext_reinstall_defaults">Réinstaller les extensions par défaut</button></div>
+    <h1>${esc(t('settings.ext_title'))}</h1>
+    <div class="inline"><input id="extin" placeholder="${esc(t('settings.ext_ph'))}">
+    <button class="btn primary" data-do="ext_install">${esc(t('settings.ext_install'))}</button></div>
+    <div class="note">${esc(t('settings.ext_note'))}</div>
+    <div class="btns"><button class="btn" data-do="ext_reinstall_defaults">${esc(t('settings.ext_reinstall'))}</button></div>
     ${D.extensions.length ? D.extensions.map((e) => `
       <div class="ext">${e.meta.icon ? `<img src="${e.meta.icon}">` : `<div class="noicon">${icon('puzzle')}</div>`}
         <div class="info"><div>${esc(e.name)} <span class="ds" style="display:inline">${esc(e.meta.version || '')}</span></div>
-        <div class="ds" title="${esc(e.meta.description)}">${esc(e.meta.dir ? (e.meta.description || e.id) : 'Fourni par WebView2')}</div></div>
-        <div class="acts">${e.meta.options ? `<button class="btn" data-extopt="${esc(e.id)}">Options</button>` : ''}
-        ${e.meta.dir ? `<button class="btn danger" data-extrm="${esc(e.id)}">Supprimer</button>` : ''}
+        <div class="ds" title="${esc(e.meta.description)}">${esc(e.meta.dir ? (e.meta.description || e.id) : t('settings.ext_builtin'))}</div></div>
+        <div class="acts">${e.meta.options ? `<button class="btn" data-extopt="${esc(e.id)}">${esc(t('settings.ext_options'))}</button>` : ''}
+        ${e.meta.dir ? `<button class="btn danger" data-extrm="${esc(e.id)}">${esc(t('common.delete'))}</button>` : ''}
         <label class="switch"><input type="checkbox" data-exttoggle="${esc(e.id)}" ${e.enabled ? 'checked' : ''}><span></span></label></div>
-      </div>`).join('') : '<div class="empty">Aucune extension.</div>'}`,
+      </div>`).join('') : `<div class="empty">${esc(t('settings.ext_none'))}</div>`}`,
   css: () => `
-    <h1>CSS personnalisé</h1>
-    <div class="f col"><label>userChrome.css — interface de Ferrum<small>#sidebar, .tab, .tab.active, .folder, .fhead, .frame, .toolbar, .url, .ess, #footer · variables --accent, --bg, --surface, --radius…</small></label>
+    <h1>${esc(t('settings.css_title'))}</h1>
+    <div class="f col"><label>${esc(t('settings.css_chrome'))}<small>#sidebar, .tab, .tab.active, .folder, .fhead, .frame, .toolbar, .url, .ess, #footer · --accent, --bg, --surface, --radius…</small></label>
       <textarea rows="12" id="uchrome" spellcheck="false" placeholder=".tab.active { font-weight: 600; }">${esc(D.user_chrome)}</textarea></div>
-    <div class="f col"><label>userContent.css — appliqué à tous les sites</label>
+    <div class="f col"><label>${esc(t('settings.css_content'))}</label>
       <textarea rows="10" id="ucontent" spellcheck="false">${esc(D.user_content)}</textarea></div>
-    <div class="btns"><button class="btn primary" data-do="css_save">Enregistrer</button></div>`,
+    <div class="btns"><button class="btn primary" data-do="css_save">${esc(t('common.save'))}</button></div>`,
   data: () => `
-    <h1>Données et mémoire</h1>
-    <p class="fdesc">Réglez la façon dont Ferrum économise la mémoire vive de votre ordinateur et gérez vos données locales.</p>
-    ${sw('low_memory_hidden_tabs', 'Alléger automatiquement les onglets en arrière-plan', 'Réduit la mémoire utilisée par les pages cachées 5 secondes après les avoir quittées.')}
-    ${num('sleep_after_minutes', 'Mettre en veille les onglets inactifs après (minutes)', 'Décharge complètement les pages non utilisées depuis ce délai (0 pour désactiver).')}
+    <h1>${esc(t('settings.data_title'))}</h1>
+    <p class="fdesc">${esc(t('settings.data_desc'))}</p>
+    ${sw('low_memory_hidden_tabs', esc(t('settings.data_low_mem')), esc(t('settings.data_low_mem_desc')))}
+    ${num('sleep_after_minutes', esc(t('settings.data_sleep')), esc(t('settings.data_sleep_desc')))}
     <div class="btns">
-      <button class="btn" data-do="clear_history">Effacer l'historique</button>
-      <button class="btn danger" data-do="clear_data">Effacer cookies, cache et données de sites</button>
-      <button class="btn" data-do="open_profile">Ouvrir le dossier du profil</button>
-      <button class="btn danger" data-do="settings_reset_all">Tout réinitialiser</button>
+      <button class="btn" data-do="clear_history">${esc(t('settings.data_clear_hist'))}</button>
+      <button class="btn danger" data-do="clear_data">${esc(t('settings.data_clear_all'))}</button>
+      <button class="btn" data-do="open_profile">${esc(t('settings.data_open_prof'))}</button>
+      <button class="btn danger" data-do="settings_reset_all">${esc(t('settings.data_reset'))}</button>
     </div>
-    <div class="note">Profil : <code>${esc(D.profile_dir)}</code></div>`,
+    <div class="note">${esc(t('settings.data_profile_lbl'))} <code>${esc(D.profile_dir)}</code></div>`,
 };
 
 function render(animate = false) {
@@ -632,7 +653,7 @@ $('#main').addEventListener('click', (e) => {
   } else if (d.popen) {
     send('profile_open_window', { id: d.popen });
   } else if (d.pdel) {
-    if (confirm('Supprimer ce profil et toutes ses données locales ?')) send('profile_delete', { id: d.pdel });
+    if (confirm(t('settings.prof_confirm_del'))) send('profile_delete', { id: d.pdel });
   } else if (d.do === 'profile_create') {
     const name = ($('#newpname').value || '').trim();
     if (name) send('profile_create', { name, color: $('#newpcolor').value, icon: $('#newpicon').value });
@@ -646,9 +667,9 @@ $('#main').addEventListener('click', (e) => {
     const v = $('#extin').value.trim();
     if (v) { send('ext_install', { input: v }); $('#extin').value = ''; }
   } else if (d.do === 'clear_data') {
-    if (confirm('Effacer cookies, cache et données de tous les sites ?')) send('clear_data');
+    if (confirm(t('settings.confirm_clear_data'))) send('clear_data');
   } else if (d.do === 'settings_reset_all') {
-    if (confirm('Réinitialiser tous les paramètres ?')) send('settings_reset_all');
+    if (confirm(t('settings.confirm_reset'))) send('settings_reset_all');
   } else if (d.do) {
     send(d.do);
   } else if (d.addkey) {
@@ -660,7 +681,7 @@ $('#main').addEventListener('click', (e) => {
   } else if (d.delex != null) {
     cfg.adblock.exceptions.splice(Number(d.delex), 1); queueSave(); render();
   } else if (d.extrm) {
-    if (confirm('Supprimer cette extension ?')) send('ext_remove', { id: d.extrm });
+    if (confirm(t('settings.ext_confirm_rm'))) send('ext_remove', { id: d.extrm });
   } else if (d.extopt) {
     send('ext_options', { id: d.extopt });
   }
