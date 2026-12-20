@@ -47,13 +47,26 @@ body { border: 1px solid var(--border); height: 100vh; }
 .icons span:hover { background: var(--hover); color: var(--text); }
 
 /* Panneau du bloqueur */
-#ab { padding: 14px 16px; gap: 12px; }
+#ab { padding: 14px 16px; gap: 10px; }
 #ab .host { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ab .big { display: flex; align-items: baseline; gap: 8px; }
-#ab .big b { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+#ab .big b { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
 #ab .muted { color: var(--text-muted); font-size: 12px; }
 #ab .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-#ab .links { display: flex; gap: 8px; margin-top: auto; }
+#ab .ablist { max-height: 230px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--border); padding-top: 8px; }
+#ab .abhead { font-size: 11px; color: var(--text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+#ab .abitem { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 55%, transparent); border: 1px solid var(--border); }
+#ab .abitem .info { flex: 1; min-width: 0; }
+#ab .abitem .dom { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+#ab .abitem .pill { font-size: 10px; font-weight: 500; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--text-muted); flex: none; }
+#ab .abitem .rule { font-size: 10.5px; color: var(--text-muted); font-family: "Cascadia Mono", Consolas, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ab .abitem button { height: 24px; padding: 0 8px; font-size: 11px; flex: none; }
+#ab .abitem button.allowed { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+#ab .exlist { display: flex; flex-wrap: wrap; gap: 4px; }
+#ab .exchip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 4px 2px 7px; border-radius: 999px; background: var(--accent-weak); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+#ab .exchip button { border: 0; background: transparent; color: var(--text-muted); width: 16px; height: 16px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
+#ab .exchip button:hover { color: #e5534b; }
+#ab .links { display: flex; gap: 8px; margin-top: 2px; }
 #ab .links .btn { flex: 1; justify-content: center; height: 28px; font-size: 12px; }
 
 /* Panneau favori */
@@ -183,13 +196,36 @@ $('#menu').addEventListener('mousemove', (e) => {
 function openAdblock(p) {
   const el = $('#ab');
   const fmt = (n) => Number(n).toLocaleString('fr-FR');
+  const items = p.items || [];
+  const exs = p.exceptions || [];
+  const isAllowed = (it) => exs.some((x) => x.domain === it.domain && (!x.kind || x.kind === it.kind));
   let body;
   if (!p.web) body = `<div class="muted">Pas de bloqueur sur les pages internes.</div>`;
-  else body = `
+  else {
+    const itemsHtml = items.length
+      ? `<div class="abhead">Éléments bloqués (${items.length})</div><div class="ablist">${items.map((it, i) => {
+          const allowed = !it.by_extension && isAllowed(it);
+          const meta = [it.source || 'Bloqueur intégré', it.rule].filter(Boolean).join(' · ');
+          const action = it.by_extension
+            ? `<button class="btn" data-abext="${i}" title="Géré par une extension Chrome MV3">Extension</button>`
+            : `<button class="btn ${allowed ? 'allowed' : ''}" data-aballow="${i}">${allowed ? 'Rebloquer' : 'Autoriser'}</button>`;
+          return `<div class="abitem" title="${esc(it.url)}">
+            <div class="info">
+              <div class="dom"><span>${esc(it.domain || it.url)}</span><span class="pill">${esc(it.kind || 'other')}</span>${it.count > 1 ? `<span class="pill">×${it.count}</span>` : ''}</div>
+              <div class="rule" title="${esc(meta)}">${esc(meta)}</div>
+            </div>${action}</div>`;
+        }).join('')}</div>`
+      : `<div class="muted" style="border-top:1px solid var(--border);padding-top:8px">Aucun élément bloqué sur cette page pour le moment.</div>`;
+    const exHtml = exs.length
+      ? `<div class="abhead">Autorisés sur ce site</div><div class="exlist">${exs.map((x, i) => `<span class="exchip">${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<button data-abrev="${i}" title="Retirer l'exception">×</button></span>`).join('')}</div>`
+      : '';
+    body = `
     <div><div class="host">${esc(p.host)}</div>
       <div class="muted">${!p.enabled ? 'Bloqueur désactivé' : !p.ready ? (p.building ? 'Téléchargement des listes…' : 'Listes non chargées') : !p.site_on ? 'Désactivé sur ce site' : 'Publicités et traqueurs bloqués'}</div></div>
     <div class="big"><b>${p.site_on && p.enabled ? fmt(p.page) : '–'}</b><span class="muted">sur cette page · ${fmt(p.total)} au total</span></div>
-    <label class="row"><span>Actif sur ce site</span><span class="switch"><input type="checkbox" id="siteon" ${p.site_on ? 'checked' : ''} ${p.enabled ? '' : 'disabled'}><span></span></span></label>`;
+    <label class="row"><span>Actif sur ce site</span><span class="switch"><input type="checkbox" id="siteon" ${p.site_on ? 'checked' : ''} ${p.enabled ? '' : 'disabled'}><span></span></span></label>
+    ${exHtml}${itemsHtml}`;
+  }
   el.innerHTML = body + `
     <label class="row"><span>Bloqueur activé</span><span class="switch"><input type="checkbox" id="allon" ${p.enabled ? 'checked' : ''}><span></span></span></label>
     <div class="links"><button class="btn" id="abset">Réglages</button><button class="btn" id="abreload">Recharger</button></div>`;
@@ -200,6 +236,28 @@ function openAdblock(p) {
   $('#allon').onchange = (e) => send('pick', { ui: { cmd: 'adblock_enabled', on: e.target.checked } });
   $('#abset').onclick = () => send('pick', { ui: { cmd: 'open_url', url: 'ferrum://settings#adblock' } });
   $('#abreload').onclick = () => send('pick', { ui: { cmd: 'nav', action: 'reload' } });
+  el.querySelectorAll('[data-aballow]').forEach((b) => {
+    b.onclick = () => {
+      const it = items[Number(b.dataset.aballow)];
+      if (!it) return;
+      const ex = exs.find((x) => x.domain === it.domain && (!x.kind || x.kind === it.kind));
+      if (ex) {
+        send('pick', { keep_open: true, ui: { cmd: 'adblock_revoke_item', page_host: ex.page_host, domain: ex.domain, kind: ex.kind } });
+      } else {
+        send('pick', { keep_open: true, ui: { cmd: 'adblock_allow_item', page_host: p.host, domain: it.domain, kind: '' } });
+      }
+    };
+  });
+  el.querySelectorAll('[data-abrev]').forEach((b) => {
+    b.onclick = () => {
+      const x = exs[Number(b.dataset.abrev)];
+      if (!x) return;
+      send('pick', { keep_open: true, ui: { cmd: 'adblock_revoke_item', page_host: x.page_host, domain: x.domain, kind: x.kind } });
+    };
+  });
+  el.querySelectorAll('[data-abext]').forEach((b) => {
+    b.onclick = () => send('pick', { ui: { cmd: 'ext_open_first_blocker' } });
+  });
 }
 
 // ---------------------------------------------------------------- favori (Ctrl+D)

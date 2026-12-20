@@ -65,6 +65,7 @@ pub enum UserEvent {
     NewTab(String, Option<Id>),
     AdblockBuilt(String),
     ExtDownloaded(Result<PathBuf, String>),
+    ExtPreinstallReady(String, Result<PathBuf, String>),
     ExtAdded(Result<(String, String), String>, PathBuf),
     ExtListed(Vec<(String, String, bool)>),
     ExtChanged,
@@ -445,6 +446,8 @@ struct App {
     adblock_building: bool,
     ext: ExtRegistry,
     ext_list: Vec<ExtInfo>,
+    preinstall_started: bool,
+    suppress_ext_welcome_until: Option<Instant>,
     chromium: String,
     ui_dirty: bool,
     session_dirty: bool,
@@ -491,7 +494,7 @@ fn browser_args(cfg: &Config, debug_port: u16) -> String {
         _ => {}
     }
     if debug_port != 0 && !cfg.extra_browser_args.contains("--remote-debugging-port") {
-        a.push_str(&format!(" --remote-debugging-port={debug_port} --remote-allow-origins=*"));
+        a.push_str(&format!(" --remote-debugging-port={debug_port} --remote-allow-origins=devtools://devtools,http://127.0.0.1:{debug_port}"));
     }
     if !cfg.extra_browser_args.trim().is_empty() {
         a.push(' ');
@@ -628,6 +631,8 @@ impl App {
             adblock_building: false,
             ext,
             ext_list: vec![],
+            preinstall_started: false,
+            suppress_ext_welcome_until: None,
             chromium,
             ui_dirty: true,
             session_dirty: false,
@@ -904,6 +909,7 @@ impl App {
                 wv::install_accelerators(&view, self.keymap.clone(), self.proxy.clone());
                 wv::install_tab_hooks(&view, id, self.proxy.clone(), self.adblock.clone());
                 wv::install_adblock(&view, id, self.adblock.clone(), self.proxy.clone());
+                wv::install_network_observer(&view, id, self.adblock.clone(), self.proxy.clone());
                 self.views.insert(
                     id,
                     Live {
@@ -1112,6 +1118,7 @@ impl App {
         }
         self.session.close_tab(id);
         self.views.remove(&id);
+        self.adblock.clear_tab(id);
         self.adblock.counts.borrow_mut().remove(&id);
         if self.devtools_target == Some(id) {
             self.close_devtools();
@@ -1594,15 +1601,32 @@ impl App {
         let _ = p.focus();
     }
 
-    fn adblock_panel(&mut self, x: f64, y: f64, above: Option<f64>) {
-        let Some(id) = self.session.active_tab() else { return };
+    fn adblock_panel_payload(&self) -> Option<Value> {
+        let id = self.session.active_tab()?;
         let url = self.session.tab(id).map(|t| t.url.clone()).unwrap_or_default();
         let web = url.starts_with("http://") || url.starts_with("https://");
-        let payload = json!({
+        let host = blocker::host_of(&url);
+        let items = self.adblock.blocked_items.borrow().get(&id).cloned().unwrap_or_default();
+        let exceptions: Vec<Value> = self
+            .cfg
+            .adblock
+            .exceptions
+            .iter()
+            .filter(|ex| ex.page_host.is_empty() || blocker::host_matches(&host, &ex.page_host))
+            .map(|ex| json!({"page_host": ex.page_host, "domain": ex.domain, "kind": ex.kind}))
+            .collect();
+        let ext_blockers: Vec<Value> = self
+            .adblock
+            .ext_blockers
+            .borrow()
+            .iter()
+            .map(|(eid, name)| json!({"id": eid, "name": name}))
+            .collect();
+        Some(json!({
             "mode": "adblock",
             "theme": self.theme_vars(),
             "user_chrome": self.user_chrome,
-            "host": blocker::host_of(&url),
+            "host": host,
             "web": web,
             "enabled": self.cfg.adblock.enabled,
             "site_on": !blocker::is_allowlisted(&self.cfg.adblock, &url),
@@ -1610,8 +1634,72 @@ impl App {
             "building": self.adblock_building,
             "page": self.adblock.counts.borrow().get(&id).copied().unwrap_or(0),
             "total": *self.adblock.total.borrow(),
-        });
-        self.show_overlay(payload, x, y, 280.0, 210.0, above);
+            "items": items,
+            "exceptions": exceptions,
+            "ext_blockers": ext_blockers,
+        }))
+    }
+
+    fn adblock_panel(&mut self, x: f64, y: f64, above: Option<f64>) {
+        let Some(payload) = self.adblock_panel_payload() else { return };
+        self.show_overlay(payload, x, y, 400.0, 420.0, above);
+    }
+
+    fn refresh_adblock_panel(&self) {
+        if !self.palette_open {
+            return;
+        }
+        if let (Some(p), Some(payload)) = (&self.palette, self.adblock_panel_payload()) {
+            let _ = p.evaluate_script(&format!("window.palette && palette.open({payload})"));
+        }
+    }
+
+    fn start_preinstall_defaults(&mut self, force: bool) {
+        let base_cache = self.base_dir.join("preinstalled-cache");
+        let ext_root = self.profile.join("extensions");
+        let ver = self.chromium.clone();
+        let mut started_any = false;
+        for (store_id, _name) in extensions::DEFAULT_EXTENSIONS {
+            let already_installed = self.ext_list.iter().any(|e| e.meta.store_id == *store_id);
+            if already_installed {
+                if !self.ext.preinstalled_done.iter().any(|s| s == store_id) {
+                    self.ext.preinstalled_done.push((*store_id).to_string());
+                    self.ext.save(&self.profile);
+                }
+                continue;
+            }
+            if !force && self.ext.preinstalled_done.iter().any(|s| s == store_id) {
+                continue;
+            }
+            started_any = true;
+            let sid = (*store_id).to_string();
+            let cache_dir = base_cache.join(&sid);
+            let root = ext_root.clone();
+            let v = ver.clone();
+            let proxy = self.proxy.clone();
+            std::thread::spawn(move || {
+                let res = if cache_dir.join("manifest.json").exists() {
+                    let dest = root.join(&sid);
+                    if dest.exists() {
+                        let _ = std::fs::remove_dir_all(&dest);
+                    }
+                    extensions::copy_dir_recursive(&cache_dir, &dest).map(|_| dest).map_err(|e| e.to_string())
+                } else {
+                    match extensions::download_from_store(&sid, &root, &v) {
+                        Ok(dest) => {
+                            let _ = std::fs::remove_dir_all(&cache_dir);
+                            let _ = extensions::copy_dir_recursive(&dest, &cache_dir);
+                            Ok(dest)
+                        }
+                        Err(e) => Err(e.to_string()),
+                    }
+                };
+                let _ = proxy.send_event(UserEvent::ExtPreinstallReady(sid, res));
+            });
+        }
+        if started_any {
+            self.suppress_ext_welcome_until = Some(Instant::now() + Duration::from_secs(12));
+        }
     }
 
     fn show_palette(&mut self, mode: &str) {
@@ -2390,6 +2478,11 @@ impl App {
                 self.relayout();
             }
             UserEvent::NewTab(url, from) => {
+                if url.starts_with("chrome-extension://")
+                    && self.suppress_ext_welcome_until.is_some_and(|t| Instant::now() < t)
+                {
+                    return;
+                }
                 let folder = from.and_then(|f| self.session.tab(f)).filter(|t| !t.pinned).and_then(|t| t.folder);
                 let after = from.or(self.session.active_tab());
                 let id = self.session.add_tab(&url, folder, after);
@@ -2421,6 +2514,18 @@ impl App {
                     self.broadcast_settings();
                 }
             },
+            UserEvent::ExtPreinstallReady(store_id, r) => match r {
+                Ok(dir) => {
+                    let p = self.proxy.clone();
+                    let d2 = dir.clone();
+                    extensions::add(&self.ui.webview(), &dir, move |res| {
+                        let _ = p.send_event(UserEvent::ExtAdded(res, d2));
+                    });
+                }
+                Err(e) => {
+                    eprintln!("preinstall {store_id}: {e}");
+                }
+            },
             UserEvent::ExtAdded(r, dir) => {
                 match r {
                     Ok((id, name)) => {
@@ -2429,6 +2534,11 @@ impl App {
                             meta.name = name.clone();
                         }
                         meta.store_id = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                        if extensions::DEFAULT_EXTENSIONS.iter().any(|(sid, _)| *sid == meta.store_id)
+                            && !self.ext.preinstalled_done.contains(&meta.store_id)
+                        {
+                            self.ext.preinstalled_done.push(meta.store_id.clone());
+                        }
                         self.ext.items.insert(id, meta);
                         self.ext.save(&self.profile);
                         self.toast(format!("Extension installée : {name}"));
@@ -2447,8 +2557,26 @@ impl App {
                     .collect();
                 // Extensions de l'utilisateur d'abord, composants internes de WebView2 ensuite.
                 self.ext_list.sort_by_key(|e| (e.meta.dir.is_empty(), e.name.to_lowercase()));
+                // Met à jour la liste des extensions actives capables de bloquer des requêtes (attribution CDP).
+                let blockers: Vec<(String, String)> = self
+                    .ext_list
+                    .iter()
+                    .filter(|e| e.enabled && !e.meta.dir.is_empty())
+                    .filter(|e| {
+                        let n = e.name.to_ascii_lowercase();
+                        ["ublock", "privacy badger", "adblock", "adguard", "ghostery", "disconnect"]
+                            .iter()
+                            .any(|kw| n.contains(kw))
+                    })
+                    .map(|e| (e.id.clone(), e.name.clone()))
+                    .collect();
+                *self.adblock.ext_blockers.borrow_mut() = blockers;
                 self.ui_dirty = true;
                 self.broadcast_settings();
+                if !self.private && !self.preinstall_started {
+                    self.preinstall_started = true;
+                    self.start_preinstall_defaults(false);
+                }
             }
             UserEvent::ExtChanged => self.refresh_extensions(),
             UserEvent::PopupFocusLost(which) => match which {
@@ -2477,6 +2605,11 @@ impl App {
             }
             UserEvent::PopupLoaded => self.measure_popup(),
             UserEvent::OpenUrl(url) => {
+                if url.starts_with("chrome-extension://")
+                    && self.suppress_ext_welcome_until.is_some_and(|t| Instant::now() < t)
+                {
+                    return;
+                }
                 self.open_tab(&url, None, true);
             }
             UserEvent::InstallCrx(url) => match extensions::parse_store_id(&url) {
@@ -2570,7 +2703,7 @@ impl App {
         let cmd = v["cmd"].as_str().unwrap_or("");
         let id = Self::id_of(v, "id");
         // Tout clic dans l'interface ferme les popups flottantes.
-        if !matches!(cmd, "ready" | "sidebar_peek" | "drag_window" | "resize") {
+        if !matches!(cmd, "ready" | "sidebar_peek" | "drag_window" | "resize" | "adblock_allow_item" | "adblock_revoke_item") {
             self.close_palette(false);
             if cmd != "ext_popup" {
                 self.close_popup();
@@ -2982,6 +3115,48 @@ impl App {
                 }
             }
             "devtools_close" => self.close_devtools(),
+            "adblock_allow_item" => {
+                let page_host = v["page_host"].as_str().unwrap_or("").to_string();
+                let domain = v["domain"].as_str().unwrap_or("").to_string();
+                let kind = v["kind"].as_str().unwrap_or("").to_string();
+                if !domain.is_empty() {
+                    let ex = config::SiteException { page_host, domain, kind };
+                    if !self.cfg.adblock.exceptions.contains(&ex) {
+                        self.cfg.adblock.exceptions.push(ex);
+                        *self.adblock.cfg.borrow_mut() = self.cfg.adblock.clone();
+                        self.config_dirty = true;
+                        if !self.private {
+                            self.cfg.save(&self.profile);
+                        }
+                        self.broadcast_settings();
+                    }
+                }
+                self.refresh_adblock_panel();
+                return;
+            }
+            "adblock_revoke_item" => {
+                let page_host = v["page_host"].as_str().unwrap_or("");
+                let domain = v["domain"].as_str().unwrap_or("");
+                let kind = v["kind"].as_str().unwrap_or("");
+                self.cfg.adblock.exceptions.retain(|ex| !(ex.page_host == page_host && ex.domain == domain && ex.kind == kind));
+                *self.adblock.cfg.borrow_mut() = self.cfg.adblock.clone();
+                self.config_dirty = true;
+                if !self.private {
+                    self.cfg.save(&self.profile);
+                }
+                self.broadcast_settings();
+                self.refresh_adblock_panel();
+                return;
+            }
+            "ext_open_first_blocker" => {
+                let first = self.adblock.ext_blockers.borrow().first().cloned();
+                if let Some((eid, _)) = first {
+                    let (w, h) = self.logical_size();
+                    self.open_ext_popup(&eid, (w - 380.0).max(16.0), (h - 24.0).max(120.0));
+                } else {
+                    self.open_internal("ferrum://settings#extensions");
+                }
+            }
             _ => {}
         }
         self.ui_dirty = true;
@@ -3052,8 +3227,11 @@ impl App {
             }
             // Choix dans un menu / panneau : la commande est exécutée comme si elle venait de l'interface.
             "pick" => {
-                self.close_palette(false);
                 let ui = v["ui"].clone();
+                let keep_open = v["keep_open"].as_bool().unwrap_or(false);
+                if !keep_open {
+                    self.close_palette(false);
+                }
                 if ui.is_object() {
                     self.handle_ui(&ui);
                 }
@@ -3220,6 +3398,12 @@ impl App {
                 let input = v["input"].as_str().unwrap_or("").to_string();
                 self.install_extension(&input);
             }
+            "ext_reinstall_defaults" => {
+                self.ext.preinstalled_done.clear();
+                self.ext.save(&self.profile);
+                self.start_preinstall_defaults(true);
+                self.toast("Réinstallation des extensions par défaut…");
+            }
             "ext_toggle" => {
                 if let Some(eid) = v["id"].as_str() {
                     let p = self.proxy.clone();
@@ -3352,9 +3536,9 @@ impl App {
                         if let Some(u) = v["url"].as_str() {
                             b.url = u.to_string();
                         }
-                        if v.get("parent").is_some() {
-                            b.parent = Self::id_of(v, "parent");
-                        }
+                    }
+                    if v.get("parent").is_some() {
+                        self.bookmarks.move_to(bid, Self::id_of(v, "parent"));
                     }
                     self.bookmarks_dirty = true;
                     if !self.private {

@@ -70,6 +70,15 @@ impl Default for Theme {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(default)]
+pub struct SiteException {
+    pub page_host: String,
+    pub domain: String,
+    #[serde(default)]
+    pub kind: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AdblockConfig {
@@ -80,6 +89,9 @@ pub struct AdblockConfig {
     pub custom_rules: String,
     /// Domaines sur lesquels le bloqueur est désactivé
     pub allowlist: Vec<String>,
+    /// Exceptions granulaires par élément (page + domaine bloqué + type éventuel)
+    #[serde(default)]
+    pub exceptions: Vec<SiteException>,
     pub cosmetic: bool,
     pub update_interval_hours: u64,
 }
@@ -101,6 +113,7 @@ impl Default for AdblockConfig {
             ],
             custom_rules: String::new(),
             allowlist: vec![],
+            exceptions: vec![],
             cosmetic: true,
             update_interval_hours: 48,
         }
@@ -280,15 +293,6 @@ pub fn default_keybindings() -> BTreeMap<String, Vec<String>> {
         .iter()
         .map(|(id, _, keys)| (id.to_string(), keys.iter().map(|k| k.to_string()).collect()))
         .collect()
-}
-
-pub fn profile_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("FERRUM_PROFILE") {
-        return PathBuf::from(p);
-    }
-    dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("Ferrum")
 }
 
 impl Config {

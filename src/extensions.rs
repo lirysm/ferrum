@@ -40,10 +40,35 @@ pub struct ExtInfo {
     pub meta: ExtMeta,
 }
 
+/// Extensions préinstallées par défaut (éditions Manifest V3 compatibles WebView2).
+pub const DEFAULT_EXTENSIONS: &[(&str, &str)] = &[
+    ("ddkjiahejlhfcafbddmgiahcphecmpfh", "uBlock Origin Lite"),
+    ("pkehgijcmpdhfbdbbnkijodmdjhbjlgp", "Privacy Badger"),
+];
+
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtRegistry {
     /// id d'extension WebView2 -> métadonnées
     pub items: BTreeMap<String, ExtMeta>,
+    /// Identifiants du Web Store déjà préinstallés (pour ne pas réinstaller après suppression volontaire)
+    pub preinstalled_done: Vec<String>,
+}
+
+/// Copie récursive d'un dossier d'extension (depuis le cache global vers un profil).
+pub fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let to = dst.join(entry.file_name());
+        if ty.is_dir() {
+            copy_dir_recursive(&entry.path(), &to)?;
+        } else {
+            std::fs::copy(entry.path(), to)?;
+        }
+    }
+    Ok(())
 }
 
 impl ExtRegistry {

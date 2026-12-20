@@ -320,13 +320,19 @@ const S = {
     <div class="f col"><label>Syntaxe uBlock / AdBlock<small>Ex. ||exemple.com^ ou exemple.com##.banniere</small></label>
     <textarea rows="6" id="rules" placeholder="||tracker.example^">${esc(cfg.adblock.custom_rules)}</textarea></div>
     <div class="f col"><label>Sites exclus<small>Un domaine par ligne</small></label>
-    <textarea rows="4" id="allow">${esc(cfg.adblock.allowlist.join('\n'))}</textarea></div>`,
+    <textarea rows="4" id="allow">${esc(cfg.adblock.allowlist.join('\n'))}</textarea></div>
+    <h2>Éléments autorisés au cas par cas</h2>
+    ${(cfg.adblock.exceptions || []).length
+      ? (cfg.adblock.exceptions || []).map((x, i) => `<div class="f"><label>${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<small>Sur ${esc(x.page_host || 'tous les sites')}</small></label><button class="btn danger" data-delex="${i}">Retirer</button></div>`).join('')
+      : '<div class="note">Aucune exception individuelle enregistrée. Cliquez sur le bouclier pour autoriser un domaine précis.</div>'}`,
   extensions: () => `
     <h1>Extensions</h1>
     <div class="inline"><input id="extin" placeholder="Adresse Chrome Web Store, identifiant, ou dossier d'une extension décompressée">
     <button class="btn primary" data-do="ext_install">Installer</button></div>
-    <div class="note">Sur une fiche de <a href="https://chromewebstore.google.com">chromewebstore.google.com</a>, un bouton « Ajouter à Ferrum » apparaît dans la barre du panneau.
-    Seules les extensions Manifest V3 sont prises en charge, et WebView2 n'implémente qu'une partie des API <code>chrome.tabs</code>.</div>
+    <div class="note"><strong>uBlock Origin Lite</strong> (édition Manifest V3 officielle de uBlock Origin) et <strong>Privacy Badger</strong> sont préinstallés par défaut et désactivables à tout moment, en complément du moteur natif <code>adblock-rust</code> de Ferrum.
+    Sur une fiche de <a href="https://chromewebstore.google.com">chromewebstore.google.com</a>, cliquez sur « Ajouter à Chrome » ou sur « Ajouter à Ferrum » dans la barre d'adresse.
+    WebView2 ne prend en charge que les extensions Manifest V3.</div>
+    <div class="btns"><button class="btn" data-do="ext_reinstall_defaults">Réinstaller les extensions par défaut</button></div>
     ${D.extensions.length ? D.extensions.map((e) => `
       <div class="ext">${e.meta.icon ? `<img src="${e.meta.icon}">` : `<div class="noicon">${icon('puzzle')}</div>`}
         <div class="info"><div>${esc(e.name)} <span class="ds" style="display:inline">${esc(e.meta.version || '')}</span></div>
@@ -403,7 +409,7 @@ $('#main').addEventListener('change', (e) => {
   if (t) send('ext_toggle', { id: t, enabled: e.target.checked });
 });
 $('#main').addEventListener('click', (e) => {
-  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel]');
+  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel]');
   if (!el) return;
   const d = el.dataset;
   if (d.preset != null) {
@@ -450,6 +456,8 @@ $('#main').addEventListener('click', (e) => {
     cfg.keybindings[d.delkey].splice(Number(d.i), 1); queueSave(); render();
   } else if (d.addlist) {
     cfg.adblock.lists.push(d.addlist); queueSave(); render();
+  } else if (d.delex != null) {
+    cfg.adblock.exceptions.splice(Number(d.delex), 1); queueSave(); render();
   } else if (d.extrm) {
     if (confirm('Supprimer cette extension ?')) send('ext_remove', { id: d.extrm });
   } else if (d.extopt) {

@@ -21,6 +21,21 @@ use crate::session::Id;
 use crate::shortcuts::{self, Combo, Keymap};
 use crate::UserEvent;
 
+use serde::Serialize;
+
+/// Entrée détaillée d'un élément bloqué (moteur natif ou extension Chrome).
+#[derive(Clone, Debug, Serialize)]
+pub struct BlockedEntry {
+    pub url: String,
+    pub domain: String,
+    pub kind: String,
+    pub rule: String,
+    pub source: String,
+    pub redirected: bool,
+    pub by_extension: bool,
+    pub count: u32,
+}
+
 /// État partagé du bloqueur entre la boucle principale et les gestionnaires WebView2.
 #[derive(Default)]
 pub struct AdblockShared {
@@ -28,6 +43,12 @@ pub struct AdblockShared {
     pub cfg: RefCell<AdblockConfig>,
     pub counts: RefCell<HashMap<Id, u32>>,
     pub total: RefCell<u64>,
+    /// Détail des éléments bloqués par onglet (plafonné à 200 entrées uniques)
+    pub blocked_items: RefCell<HashMap<Id, Vec<BlockedEntry>>>,
+    /// URLs déjà bloquées par le moteur natif (pour éviter les doublons avec l'observateur CDP)
+    pub blocked_urls: RefCell<HashMap<Id, HashSet<String>>>,
+    /// Extensions actives connues pour bloquer des requêtes : (id, nom)
+    pub ext_blockers: RefCell<Vec<(String, String)>>,
     /// URL de la navigation principale en cours, par onglet (pour distinguer les iframes)
     pub main_nav: RefCell<HashMap<Id, String>>,
     /// Script injecté au début du document, par onglet (id WebView2)
@@ -39,6 +60,31 @@ pub struct AdblockShared {
 }
 
 impl AdblockShared {
+    pub fn record_blocked(&self, id: Id, entry: BlockedEntry) {
+        self.blocked_urls.borrow_mut().entry(id).or_default().insert(entry.url.clone());
+        let mut map = self.blocked_items.borrow_mut();
+        let list = map.entry(id).or_default();
+        if let Some(ex) = list.iter_mut().find(|e| {
+            e.domain == entry.domain
+                && e.kind == entry.kind
+                && e.rule == entry.rule
+                && e.source == entry.source
+                && e.by_extension == entry.by_extension
+        }) {
+            ex.count += 1;
+            return;
+        }
+        if list.len() < 200 {
+            list.push(entry);
+        }
+    }
+
+    pub fn clear_tab(&self, id: Id) {
+        self.counts.borrow_mut().insert(id, 0);
+        self.blocked_items.borrow_mut().remove(&id);
+        self.blocked_urls.borrow_mut().remove(&id);
+    }
+
     /// Script exécuté à la création du document : CSS (cosmétique + userContent) et scriptlets.
     fn early_script(&self, id: Id, url: &str) -> String {
         let mut css = self.user_content.borrow().clone();
@@ -174,7 +220,7 @@ pub fn install_tab_hooks(wv: &WebView, id: Id, proxy: EventLoopProxy<UserEvent>,
                     let _ = a.IsRedirected(&mut redirected);
                 }
                 if !redirected.as_bool() {
-                    ab.counts.borrow_mut().insert(id, 0);
+                    ab.clear_tab(id);
                 }
                 ab.main_nav.borrow_mut().insert(id, uri.clone());
                 // Remplace le script de début de document par celui du nouveau site.
@@ -321,31 +367,49 @@ pub fn install_adblock(wv: &WebView, id: Id, shared: Rc<AdblockShared>, proxy: E
                         src = m.clone();
                     }
                 }
-                if src.starts_with(crate::INTERNAL) || blocker::is_allowlisted(&cfg, &src) {
+                if src.starts_with(crate::INTERNAL) || blocker::is_allowlisted(&cfg, &src) || blocker::is_item_allowed(&cfg, &src, &uri, kind) {
                     return Ok(());
                 }
-                let verdict = match shared.blocker.borrow().as_ref() {
+                let res = match shared.blocker.borrow().as_ref() {
                     Some(b) => b.check(&uri, &src, kind),
-                    None => Verdict::Allow,
+                    None => blocker::CheckResult { verdict: Verdict::Allow, rule: String::new(), source: String::new() },
                 };
-                let resp = match verdict {
+                let mut redirected = false;
+                let resp = match res.verdict {
                     Verdict::Allow => None,
                     Verdict::Block => Some(env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?),
-                    Verdict::Redirect(data) => match blocker::decode_data_url(&data) {
-                        Some((mime, bytes)) => {
-                            let stream = SHCreateMemStream(Some(&bytes));
-                            Some(env.CreateWebResourceResponse(
-                                stream.as_ref(),
-                                200,
-                                &HSTRING::from("OK"),
-                                &HSTRING::from(format!("Content-Type: {mime}\nAccess-Control-Allow-Origin: *")),
-                            )?)
+                    Verdict::Redirect(data) => {
+                        redirected = true;
+                        match blocker::decode_data_url(&data) {
+                            Some((mime, bytes)) => {
+                                let stream = SHCreateMemStream(Some(&bytes));
+                                Some(env.CreateWebResourceResponse(
+                                    stream.as_ref(),
+                                    200,
+                                    &HSTRING::from("OK"),
+                                    &HSTRING::from(format!("Content-Type: {mime}\nAccess-Control-Allow-Origin: *")),
+                                )?)
+                            }
+                            None => Some(env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?),
                         }
-                        None => Some(env.CreateWebResourceResponse(None, 403, &HSTRING::from("Blocked"), &HSTRING::new())?),
-                    },
+                    }
                 };
                 if let Some(resp) = resp {
                     args.SetResponse(&resp)?;
+                    let domain = blocker::host_of(&uri);
+                    shared.record_blocked(
+                        id,
+                        BlockedEntry {
+                            url: uri,
+                            domain,
+                            kind: kind.into(),
+                            rule: res.rule,
+                            source: res.source,
+                            redirected,
+                            by_extension: false,
+                            count: 1,
+                        },
+                    );
                     *shared.counts.borrow_mut().entry(id).or_insert(0) += 1;
                     *shared.total.borrow_mut() += 1;
                     let _ = proxy.send_event(UserEvent::Blocked(id));
@@ -387,16 +451,30 @@ fn install_frame_blocking(core: &ICoreWebView2, id: Id, shared: Rc<AdblockShared
                     return Ok(());
                 }
                 let src = shared.main_nav.borrow().get(&id).cloned().unwrap_or_default();
-                if src.is_empty() || src.starts_with(crate::INTERNAL) || blocker::is_allowlisted(&cfg, &src) {
+                if src.is_empty()
+                    || src.starts_with(crate::INTERNAL)
+                    || blocker::is_allowlisted(&cfg, &src)
+                    || blocker::is_item_allowed(&cfg, &src, &uri, "subdocument")
+                {
                     return Ok(());
                 }
-                let blocked = shared
-                    .blocker
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|b| !matches!(b.check(&uri, &src, "subdocument"), Verdict::Allow));
-                if blocked {
+                let res = shared.blocker.borrow().as_ref().map(|b| b.check(&uri, &src, "subdocument"));
+                if let Some(res) = res.filter(|r| !matches!(r.verdict, Verdict::Allow)) {
                     args.SetCancel(true)?;
+                    let domain = blocker::host_of(&uri);
+                    shared.record_blocked(
+                        id,
+                        BlockedEntry {
+                            url: uri,
+                            domain,
+                            kind: "subdocument".into(),
+                            rule: res.rule,
+                            source: res.source,
+                            redirected: false,
+                            by_extension: false,
+                            count: 1,
+                        },
+                    );
                     *shared.counts.borrow_mut().entry(id).or_insert(0) += 1;
                     *shared.total.borrow_mut() += 1;
                     let _ = proxy.send_event(UserEvent::Blocked(id));
@@ -533,6 +611,100 @@ pub fn browser_version(wv: &WebView) -> String {
         }
     }
     "130.0.0.0".into()
+}
+
+/// Observateur réseau CDP : détecte les requêtes bloquées par les extensions Chrome MV3
+/// (`net::ERR_BLOCKED_BY_CLIENT`, ex. uBlock Origin Lite / Privacy Badger) afin de les afficher
+/// dans le panneau de transparence du bloqueur.
+pub fn install_network_observer(wv: &WebView, id: Id, shared: Rc<AdblockShared>, proxy: EventLoopProxy<UserEvent>) {
+    let core = wv.webview();
+    let reqs: Rc<RefCell<HashMap<String, (String, String)>>> = Rc::new(RefCell::new(HashMap::new()));
+    unsafe {
+        let _ = core.CallDevToolsProtocolMethod(
+            &HSTRING::from("Network.enable"),
+            &HSTRING::from("{\"maxTotalBufferSize\":0,\"maxResourceBufferSize\":0}"),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+        );
+        if let Ok(recv) = core.GetDevToolsProtocolEventReceiver(&HSTRING::from("Network.requestWillBeSent")) {
+            let mut t = 0i64;
+            let reqs_c = reqs.clone();
+            let _ = recv.add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut p = PWSTR::null();
+                    if args.ParameterObjectAsJson(&mut p).is_err() {
+                        return Ok(());
+                    }
+                    let json = take(p);
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) {
+                        if let (Some(rid), Some(url)) = (v["requestId"].as_str(), v["request"]["url"].as_str()) {
+                            let kind = v["type"].as_str().unwrap_or("other").to_ascii_lowercase();
+                            let mut m = reqs_c.borrow_mut();
+                            if m.len() > 1000 {
+                                m.clear();
+                            }
+                            m.insert(rid.to_string(), (url.to_string(), kind));
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut t,
+            );
+        }
+        if let Ok(recv) = core.GetDevToolsProtocolEventReceiver(&HSTRING::from("Network.loadingFailed")) {
+            let mut t = 0i64;
+            let _ = recv.add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    let Some(args) = args else { return Ok(()) };
+                    let mut p = PWSTR::null();
+                    if args.ParameterObjectAsJson(&mut p).is_err() {
+                        return Ok(());
+                    }
+                    let json = take(p);
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) {
+                        let err = v["errorText"].as_str().unwrap_or("");
+                        let rid = v["requestId"].as_str().unwrap_or("");
+                        let req_info = reqs.borrow_mut().remove(rid);
+                        if err.contains("ERR_BLOCKED_BY_CLIENT") {
+                            if let Some((url, kind)) = req_info {
+                                if url.starts_with(crate::INTERNAL) || !(url.starts_with("http://") || url.starts_with("https://")) {
+                                    return Ok(());
+                                }
+                                let already = shared.blocked_urls.borrow().get(&id).is_some_and(|s| s.contains(&url));
+                                if !already {
+                                    let ext_names: Vec<String> = shared.ext_blockers.borrow().iter().map(|(_, n)| n.clone()).collect();
+                                    let source = if ext_names.is_empty() {
+                                        "Extension Chrome".into()
+                                    } else {
+                                        ext_names.join(" / ")
+                                    };
+                                    let domain = blocker::host_of(&url);
+                                    shared.record_blocked(
+                                        id,
+                                        BlockedEntry {
+                                            url,
+                                            domain,
+                                            kind,
+                                            rule: "ERR_BLOCKED_BY_CLIENT".into(),
+                                            source,
+                                            redirected: false,
+                                            by_extension: true,
+                                            count: 1,
+                                        },
+                                    );
+                                    *shared.counts.borrow_mut().entry(id).or_insert(0) += 1;
+                                    *shared.total.borrow_mut() += 1;
+                                    let _ = proxy.send_event(UserEvent::Blocked(id));
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut t,
+            );
+        }
+    }
 }
 
 /// Récupère l'identifiant cible CDP (`targetId`) d'une WebView pour y attacher les DevTools intégrés.

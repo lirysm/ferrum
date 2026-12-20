@@ -26,6 +26,7 @@ const SCRIPTLETS_URL: &str = "https://cdn.jsdelivr.net/npm/@adguard/scriptlets@3
 
 pub struct Blocker {
     engine: Engine,
+    sources: Vec<String>,
 }
 
 pub enum Verdict {
@@ -35,12 +36,60 @@ pub enum Verdict {
     Redirect(String),
 }
 
+pub struct CheckResult {
+    pub verdict: Verdict,
+    pub rule: String,
+    pub source: String,
+}
+
 fn dir(profile: &Path) -> PathBuf {
     profile.join("adblock")
 }
 
 fn engine_path(profile: &Path) -> PathBuf {
     dir(profile).join("engine.dat")
+}
+
+fn sources_path(profile: &Path) -> PathBuf {
+    dir(profile).join("sources.json")
+}
+
+pub fn list_display_name(url: &str) -> String {
+    let u = url.to_ascii_lowercase();
+    if u.contains("easylist/easylist.txt") {
+        "EasyList".into()
+    } else if u.contains("easyprivacy.txt") {
+        "EasyPrivacy".into()
+    } else if u.contains("uassets/filters/filters.txt") {
+        "uBlock filters".into()
+    } else if u.contains("uassets/filters/privacy.txt") {
+        "uBlock Privacy".into()
+    } else if u.contains("uassets/filters/badware.txt") {
+        "uBlock Badware".into()
+    } else if u.contains("uassets/filters/unbreak.txt") {
+        "uBlock Unbreak".into()
+    } else if u.contains("uassets/filters/quick-fixes.txt") {
+        "uBlock Quick Fixes".into()
+    } else if u.contains("liste_fr.txt") {
+        "Liste FR".into()
+    } else if u.contains("pgl.yoyo.org") {
+        "Peter Lowe's List".into()
+    } else if u.contains("cookiemonster") {
+        "Cookies (Fanboy)".into()
+    } else if u.contains("annoyance") {
+        "Nuisances".into()
+    } else if u.contains("fanboy-social") {
+        "Boutons sociaux".into()
+    } else if u.contains("antiadblock") {
+        "Anti-anti-adblock".into()
+    } else {
+        url.split(['?', '#'])
+            .next()
+            .and_then(|p| p.rsplit('/').next())
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| host_of(url))
+    }
 }
 
 /// Les listes uBlock Origin ont besoin des scriptlets « de confiance ».
@@ -57,6 +106,10 @@ impl Blocker {
         if engine.deserialize(&bytes).is_err() {
             return (None, true);
         }
+        let sources: Vec<String> = std::fs::read_to_string(sources_path(profile))
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
         let mut missing_resources = true;
         if let Ok(text) = std::fs::read_to_string(dir(profile).join("resources.json")) {
             if let Ok(res) = serde_json::from_str::<Vec<Resource>>(&text) {
@@ -70,7 +123,7 @@ impl Blocker {
             .and_then(|m| SystemTime::now().duration_since(m).ok())
             .is_none_or(|age| age > Duration::from_secs(cfg.update_interval_hours.max(1) * 3600));
         let lists_changed = std::fs::read_to_string(dir(profile).join("lists.sig")).ok() != Some(list_signature(cfg));
-        (Some(Self { engine }), stale || lists_changed || missing_resources)
+        (Some(Self { engine, sources }), stale || lists_changed || missing_resources)
     }
 
     /// Télécharge les listes (avec cache par liste) et compile un nouveau moteur dans `engine.dat`.
@@ -78,7 +131,9 @@ impl Blocker {
     pub fn build(profile: &Path, cfg: &AdblockConfig, force_download: bool) -> String {
         let dir = dir(profile);
         let _ = std::fs::create_dir_all(&dir);
-        let mut set = FilterSet::new(false);
+        // debug=true conserve le texte de la règle et son index de liste pour la transparence.
+        let mut set = FilterSet::new(true);
+        let mut sources: Vec<String> = vec![];
         let mut report = vec![];
         for url in &cfg.lists {
             let cache = dir.join(format!("list-{:016x}.txt", hash(url)));
@@ -89,13 +144,23 @@ impl Blocker {
                 if is_trusted_list(url) {
                     opts.permissions = PermissionMask::from_bits(u8::MAX);
                 }
-                set.add_filter_list(t, opts);
+                let rec = set.add_filter_list(t, opts);
+                let idx = rec.source_index as usize;
+                if sources.len() <= idx {
+                    sources.resize(idx + 1, String::new());
+                }
+                sources[idx] = list_display_name(url);
                 report.push(format!("{n:>7} règles  {url}"));
             }
         }
         if !cfg.custom_rules.trim().is_empty() {
             let opts = ParseOptions { permissions: PermissionMask::from_bits(u8::MAX), ..Default::default() };
-            set.add_filter_list(cfg.custom_rules.clone(), opts);
+            let rec = set.add_filter_list(cfg.custom_rules.clone(), opts);
+            let idx = rec.source_index as usize;
+            if sources.len() <= idx {
+                sources.resize(idx + 1, String::new());
+            }
+            sources[idx] = "Règles personnelles".into();
         }
         // Ressources : redirections/scriptlets de Brave + scriptlets compatibles uBO (AdGuard).
         let mut resources: Vec<Resource> = cached_download(RESOURCES_URL, &dir.join("brave-resources.json"), force_download, &mut report)
@@ -112,21 +177,36 @@ impl Blocker {
         }
         let engine = Engine::new_with_filter_set(set);
         let _ = std::fs::write(engine_path(profile), engine.serialize());
+        if let Ok(sj) = serde_json::to_string(&sources) {
+            let _ = std::fs::write(sources_path(profile), sj);
+        }
         let _ = std::fs::write(dir.join("lists.sig"), list_signature(cfg));
         report.join("\n")
     }
 
-    pub fn check(&self, url: &str, source: &str, kind: &str) -> Verdict {
-        let Ok(req) = Request::new(url, source, kind, "get") else { return Verdict::Allow };
+    pub fn check(&self, url: &str, source: &str, kind: &str) -> CheckResult {
+        let Ok(req) = Request::new(url, source, kind, "get") else {
+            return CheckResult { verdict: Verdict::Allow, rule: String::new(), source: String::new() };
+        };
         let r = self.engine.check_network_request(&req);
         if r.exception.is_some() && !r.important {
-            return Verdict::Allow;
+            return CheckResult { verdict: Verdict::Allow, rule: String::new(), source: String::new() };
         }
-        match r.redirect {
+        let rule = r.filter.as_ref().and_then(|f| f.raw_line.clone()).unwrap_or_default();
+        let list_source = r
+            .filter
+            .as_ref()
+            .and_then(|f| f.source_location.as_ref())
+            .and_then(|l| self.sources.get(l.source_index as usize))
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "Bloqueur intégré".into());
+        let verdict = match r.redirect {
             Some(data) if r.filter.is_some() || r.important => Verdict::Redirect(data),
             _ if r.should_block() => Verdict::Block,
             _ => Verdict::Allow,
-        }
+        };
+        CheckResult { verdict, rule, source: list_source }
     }
 
     /// Script à exécuter au tout début du document : sélecteurs cachés + scriptlets.
@@ -222,7 +302,7 @@ fn selectors_css<'a>(sel: impl Iterator<Item = &'a str>) -> String {
 }
 
 fn list_signature(cfg: &AdblockConfig) -> String {
-    format!("{:016x}", hash(&format!("v3{:?}{}", cfg.lists, cfg.custom_rules)))
+    format!("{:016x}", hash(&format!("v4{:?}{}", cfg.lists, cfg.custom_rules)))
 }
 
 fn hash(s: &str) -> u64 {
@@ -257,11 +337,28 @@ pub fn host_of(url: &str) -> String {
     host.trim_start_matches("www.").to_ascii_lowercase()
 }
 
+pub fn host_matches(host: &str, pattern: &str) -> bool {
+    let p = pattern.trim().trim_start_matches("www.").to_ascii_lowercase();
+    !p.is_empty() && (host == p || host.ends_with(&format!(".{p}")))
+}
+
 pub fn is_allowlisted(cfg: &AdblockConfig, page_url: &str) -> bool {
     let h = host_of(page_url);
-    cfg.allowlist.iter().any(|d| {
-        let d = d.trim().trim_start_matches("www.").to_ascii_lowercase();
-        !d.is_empty() && (h == d || h.ends_with(&format!(".{d}")))
+    cfg.allowlist.iter().any(|d| host_matches(&h, d))
+}
+
+/// Vérifie si une ressource précise a été autorisée au cas par cas sur cette page.
+pub fn is_item_allowed(cfg: &AdblockConfig, page_url: &str, req_url: &str, kind: &str) -> bool {
+    if cfg.exceptions.is_empty() {
+        return false;
+    }
+    let ph = host_of(page_url);
+    let rh = host_of(req_url);
+    cfg.exceptions.iter().any(|ex| {
+        let page_ok = ex.page_host.trim().is_empty() || host_matches(&ph, &ex.page_host);
+        let dom_ok = host_matches(&rh, &ex.domain);
+        let kind_ok = ex.kind.trim().is_empty() || ex.kind.eq_ignore_ascii_case(kind);
+        page_ok && dom_ok && kind_ok
     })
 }
 
@@ -308,21 +405,52 @@ mod tests {
     use super::*;
 
     fn engine(rules: &str) -> Blocker {
-        let mut set = FilterSet::new(false);
+        let mut set = FilterSet::new(true);
         set.add_filter_list(rules.into(), ParseOptions::default());
-        Blocker { engine: Engine::new_with_filter_set(set) }
+        Blocker { engine: Engine::new_with_filter_set(set), sources: vec!["TestList".into()] }
     }
 
     #[test]
     fn blocks_basic() {
         let b = engine("||ads.example.com^\n##.ad-banner\n@@||ads.example.com/ok.js\n");
-        assert!(matches!(b.check("https://ads.example.com/x.js", "https://news.test/", "script"), Verdict::Block));
-        assert!(matches!(b.check("https://ads.example.com/ok.js", "https://news.test/", "script"), Verdict::Allow));
-        assert!(matches!(b.check("https://cdn.test/app.js", "https://news.test/", "script"), Verdict::Allow));
+        let r = b.check("https://ads.example.com/x.js", "https://news.test/", "script");
+        assert!(matches!(r.verdict, Verdict::Block));
+        assert_eq!(r.source, "TestList");
+        assert!(r.rule.contains("ads.example.com"));
+        assert!(matches!(b.check("https://ads.example.com/ok.js", "https://news.test/", "script").verdict, Verdict::Allow));
+        assert!(matches!(b.check("https://cdn.test/app.js", "https://news.test/", "script").verdict, Verdict::Allow));
         // iframe publicitaire
-        assert!(matches!(b.check("https://ads.example.com/frame.html", "https://news.test/", "subdocument"), Verdict::Block));
+        assert!(matches!(b.check("https://ads.example.com/frame.html", "https://news.test/", "subdocument").verdict, Verdict::Block));
         let css = b.generic_css(&["ad-banner".into()], &[], &HashSet::new());
         assert!(css.contains(".ad-banner"));
+    }
+
+    #[test]
+    fn item_exceptions() {
+        let cfg = AdblockConfig {
+            exceptions: vec![crate::config::SiteException {
+                page_host: "news.test".into(),
+                domain: "tracker.test".into(),
+                kind: "script".into(),
+            }],
+            ..Default::default()
+        };
+        assert!(is_item_allowed(&cfg, "https://www.news.test/article", "https://sub.tracker.test/a.js", "script"));
+        assert!(!is_item_allowed(&cfg, "https://www.news.test/article", "https://sub.tracker.test/a.png", "image"));
+        assert!(!is_item_allowed(&cfg, "https://other.test/", "https://tracker.test/a.js", "script"));
+    }
+
+    #[test]
+    fn serialize_preserves_debug_info() {
+        let b = engine("||ads.example.com^\n");
+        let bytes = b.engine.serialize();
+        let mut e2 = Engine::default();
+        e2.deserialize(&bytes).unwrap();
+        let b2 = Blocker { engine: e2, sources: vec!["TestList".into()] };
+        let r = b2.check("https://ads.example.com/x.js", "https://news.test/", "script");
+        assert!(matches!(r.verdict, Verdict::Block));
+        println!("SERIALIZED DEBUG: rule={:?} source={:?}", r.rule, r.source);
+        assert!(!r.rule.is_empty(), "serialized engine lost raw_line debug info");
     }
 
     #[test]
@@ -351,7 +479,7 @@ mod tests {
             ("https://tpc.googlesyndication.com/safeframe/1-0-40/html/container.html", "subdocument"),
             ("https://www.google-analytics.com/analytics.js", "script"),
         ] {
-            let v = match b.check(url, "https://www.marmiton.org/", kind) {
+            let v = match b.check(url, "https://www.marmiton.org/", kind).verdict {
                 Verdict::Allow => "ALLOW".to_string(),
                 Verdict::Block => "block".to_string(),
                 Verdict::Redirect(d) => format!("redirect {}", &d[..d.len().min(40)]),
