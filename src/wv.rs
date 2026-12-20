@@ -273,20 +273,27 @@ pub fn install_adblock(wv: &WebView, id: Id, shared: Rc<AdblockShared>, proxy: E
     let core = wv.webview();
     let env = wv.environment();
     unsafe {
+        // On ne filtre QUE les sous-ressources « passives ». Une requête qui passe par
+        // WebResourceRequested perd son corps (POST) : intercepter les documents casse les
+        // formulaires et interrompt les téléchargements (« Download interrupted »), et
+        // intercepter XHR/fetch casse les API en POST (ex. consentement Google).
+        // Les iframes publicitaires sont bloquées via FrameNavigationStarting ; les XHR de
+        // pistage sont laissés à uBlock Origin Lite (declarativeNetRequest, sans ce défaut).
         let filter = HSTRING::from("*");
-        let ok = match core.cast::<ICoreWebView2_22>() {
-            Ok(c22) => c22
-                .AddWebResourceRequestedFilterWithRequestSourceKinds(
-                    &filter,
-                    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
-                )
-                .is_ok(),
-            Err(_) => core.AddWebResourceRequestedFilter(&filter, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL).is_ok(),
-        };
+        let c22 = core.cast::<ICoreWebView2_22>().ok();
+        let mut ok = false;
+        for ctx in FILTERED_CONTEXTS {
+            ok |= match &c22 {
+                Some(c22) => c22
+                    .AddWebResourceRequestedFilterWithRequestSourceKinds(&filter, ctx, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL)
+                    .is_ok(),
+                None => core.AddWebResourceRequestedFilter(&filter, ctx).is_ok(),
+            };
+        }
         if !ok {
             return;
         }
+        install_frame_blocking(&core, id, shared.clone(), proxy.clone());
         let mut t = 0i64;
         let _ = core.add_WebResourceRequested(
             &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
@@ -304,15 +311,7 @@ pub fn install_adblock(wv: &WebView, id: Id, shared: Rc<AdblockShared>, proxy: E
                 if !(uri.starts_with("http://") || uri.starts_with("https://") || uri.starts_with("ws")) {
                     return Ok(());
                 }
-                // La navigation principale n'est jamais bloquée ; les autres documents sont des iframes.
-                let kind = if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
-                    if shared.main_nav.borrow().get(&id).is_some_and(|m| *m == uri) {
-                        return Ok(());
-                    }
-                    "subdocument"
-                } else {
-                    request_type(ctx)
-                };
+                let kind = request_type(ctx);
                 let mut src = PWSTR::null();
                 sender.Source(&mut src)?;
                 let mut src = take(src);
@@ -347,6 +346,57 @@ pub fn install_adblock(wv: &WebView, id: Id, shared: Rc<AdblockShared>, proxy: E
                 };
                 if let Some(resp) = resp {
                     args.SetResponse(&resp)?;
+                    *shared.counts.borrow_mut().entry(id).or_insert(0) += 1;
+                    *shared.total.borrow_mut() += 1;
+                    let _ = proxy.send_event(UserEvent::Blocked(id));
+                }
+                Ok(())
+            })),
+            &mut t,
+        );
+    }
+}
+
+const FILTERED_CONTEXTS: [COREWEBVIEW2_WEB_RESOURCE_CONTEXT; 9] = [
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_TEXT_TRACK,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING,
+];
+
+/// Iframes publicitaires : la navigation du cadre est annulée avant toute requête.
+fn install_frame_blocking(core: &ICoreWebView2, id: Id, shared: Rc<AdblockShared>, proxy: EventLoopProxy<UserEvent>) {
+    let mut t = 0i64;
+    unsafe {
+        let _ = core.add_FrameNavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let cfg = shared.cfg.borrow();
+                if !cfg.enabled {
+                    return Ok(());
+                }
+                let mut uri = PWSTR::null();
+                args.Uri(&mut uri)?;
+                let uri = take(uri);
+                if !(uri.starts_with("http://") || uri.starts_with("https://")) {
+                    return Ok(());
+                }
+                let src = shared.main_nav.borrow().get(&id).cloned().unwrap_or_default();
+                if src.is_empty() || src.starts_with(crate::INTERNAL) || blocker::is_allowlisted(&cfg, &src) {
+                    return Ok(());
+                }
+                let blocked = shared
+                    .blocker
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|b| !matches!(b.check(&uri, &src, "subdocument"), Verdict::Allow));
+                if blocked {
+                    args.SetCancel(true)?;
                     *shared.counts.borrow_mut().entry(id).or_insert(0) += 1;
                     *shared.total.borrow_mut() += 1;
                     let _ = proxy.send_event(UserEvent::Blocked(id));

@@ -80,7 +80,7 @@ body {
 .ts-outline .tab.active { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
 .tab.inpane:not(.active) .title { color: var(--text); }
 
-#sidebar.icons .tab { width: 36px; height: 32px; padding: 0; justify-content: center; margin: 1px 0; }
+#sidebar.icons .tab { width: 34px; height: 34px; padding: 0; justify-content: center; margin: 1px 0; flex: none; border-radius: 8px; }
 #sidebar.icons .tab.infolder::before { content: ""; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--fc); }
 
 .fav { width: 16px; height: 16px; flex: none; border-radius: 3px; }
@@ -227,6 +227,7 @@ let drag = null;
 let pendingRender = false;
 let peekTimer = null;
 let pointerIsDown = false;
+let resizingSidebar = false;
 
 // Ne remplace le contenu que s'il a changé : évite de recréer les éléments sous la souris.
 function setHTML(el, html) {
@@ -246,7 +247,7 @@ window.ferrum = {
   render(s) {
     S = s;
     applyTheme();
-    if (pointerIsDown || drag || (renaming && document.activeElement && document.activeElement.tagName === 'INPUT')) {
+    if ((pointerIsDown && !resizingSidebar) || drag || (renaming && document.activeElement && document.activeElement.tagName === 'INPUT')) {
       pendingRender = true;
       drawPanes();
       return;
@@ -446,10 +447,11 @@ function drawToast() {
 
 // ---------------------------------------------------------------- menus (affichés au-dessus des pages)
 const COLORS = ['#7ea6e0', '#6cb6c9', '#9cb88a', '#d9b86a', '#d98b6a', '#d47a8b', '#a58bd6', '#8a8a8a'];
-function openMenu(x, y, items, w = 230) {
+// anchor : null (au curseur) ou { above: bord haut du bouton } pour ouvrir le menu au-dessus du bouton.
+function openMenu(x, y, items, w = 230, anchor = null) {
   let h = 10;
   for (const it of items) h += it.sep ? 9 : it.heading ? 24 : it.swatches ? 34 : it.icons ? 70 : 30;
-  send('menu', { x, y, w, h, items });
+  send('menu', { x, y: anchor ? anchor.above - h - 4 : y, w, h, items, above: anchor ? anchor.above - 4 : null });
 }
 const item = (label, ic, ui, extra = {}) => ({ label, icon: ic, ui, ...extra });
 
@@ -506,11 +508,11 @@ function treeMenu(x, y) {
 }
 
 function extMenu(x, y) {
-  const items = S.extensions.map((e) => item(e.name, '', { cmd: 'ext_popup', id: e.id, x: x + 240, y }, { img: e.icon, muted: !e.enabled }));
+  const items = S.extensions.map((e) => item(e.name, '', { cmd: 'ext_popup', id: e.id, x, above: y - 4 }, { img: e.icon, muted: !e.enabled }));
   if (items.length) items.push({ sep: true });
   items.push(item('Gérer les extensions', 'puzzle', { cmd: 'action', name: 'extensions' }));
   items.push(item('Chrome Web Store', 'globe', { cmd: 'open_url', url: 'https://chromewebstore.google.com' }));
-  openMenu(x, y, items, 250);
+  openMenu(x, y, items, 250, { above: y });
 }
 
 // ---------------------------------------------------------------- évènements
@@ -541,12 +543,15 @@ document.addEventListener('click', (e) => {
   }
   if (t.closest('#rename')) return;
   if ((el = t.closest('[data-fhead]'))) return send('toggle_folder', { id: Number(el.dataset.fhead) });
-  if ((el = t.closest('[data-ext]'))) { const r = el.getBoundingClientRect(); return send('ext_popup', { id: el.dataset.ext, x: r.left, y: r.top - 590 }); }
-  if ((el = t.closest('[data-extmenu]'))) { const r = el.getBoundingClientRect(); return extMenu(r.left, r.top - 200); }
+  if ((el = t.closest('[data-ext]'))) { const r = el.getBoundingClientRect(); return send('ext_popup', { id: el.dataset.ext, x: r.left, above: r.top - 4, below: r.bottom + 4 }); }
+  if ((el = t.closest('[data-extmenu]'))) { const r = el.getBoundingClientRect(); return extMenu(r.left, r.top); }
   if ((el = t.closest('[data-shield]'))) {
     const r = el.getBoundingClientRect();
     if (el.dataset.i != null) send('focus_pane', { index: Number(el.dataset.i), focus: false });
-    return send('shield', { x: r.right - 280, y: el.closest('.toolbar') ? r.bottom + 4 : r.top - 220 });
+    // Barre d'outils : sous le bouton ; pied de la barre latérale : au-dessus du bouton.
+    return el.closest('.toolbar')
+      ? send('shield', { x: r.right - 280, y: r.bottom + 4 })
+      : send('shield', { x: r.left, above: r.top - 4 });
   }
   if ((el = t.closest('[data-act]'))) return send('action', { name: el.dataset.act });
   if ((el = t.closest('[data-nav]'))) return send('nav', { action: el.dataset.nav });
@@ -600,10 +605,19 @@ document.addEventListener('pointerdown', (e) => {
   if (edge) { e.preventDefault(); return send('resize', { dir: edge.dataset.dir }); }
   if (e.target.closest(INTERACTIVE)) return;
   if (e.target.closest('[data-drag]') || e.target === document.body || e.target.id === 'panes') {
-    if (e.detail > 1) return; // double-clic : agrandir
-    send('drag_window');
+    // Le déplacement ne commence qu'après un petit mouvement : un simple clic ou un
+    // double-clic (agrandir / restaurer) ne déclenche jamais de déplacement parasite.
+    if (e.detail > 1) return;
+    winDrag = { x: e.screenX, y: e.screenY };
   }
 });
+let winDrag = null;
+document.addEventListener('pointermove', (e) => {
+  if (!winDrag) return;
+  if (!(e.buttons & 1)) { winDrag = null; return; }
+  if (Math.hypot(e.screenX - winDrag.x, e.screenY - winDrag.y) > 4) { winDrag = null; send('drag_window'); }
+});
+document.addEventListener('pointerup', () => { winDrag = null; });
 
 // ---------------------------------------------------------------- glisser (onglets, dossiers, séparateurs)
 let raf = 0;
@@ -638,8 +652,24 @@ document.addEventListener('pointerdown', (e) => {
     const rz = $('#resizer');
     rz.setPointerCapture(e.pointerId);
     const right = S.sidebar.position === 'right';
-    const move = (ev) => throttled(() => send('sidebar_width', { w: right ? window.innerWidth - ev.clientX : ev.clientX }));
-    const up = () => { rz.removeEventListener('pointermove', move); rz.removeEventListener('pointerup', up); };
+    resizingSidebar = true;
+    document.body.classList.add('resizing');
+    const move = (ev) => {
+      const w = right ? window.innerWidth - ev.clientX : ev.clientX;
+      // Retour immédiat dans l'interface ; Ferrum repositionne les pages à la même cadence.
+      if (S.sidebar.mode === 'full' && w >= 180) {
+        const sb = $('#sidebar');
+        sb.style.width = w + 'px';
+        if (right) sb.style.left = window.innerWidth - w + 'px';
+        rz.style.left = (right ? window.innerWidth - w - 3 : w - 3) + 'px';
+      }
+      throttled(() => send('sidebar_width', { w }));
+    };
+    const up = () => {
+      resizingSidebar = false;
+      document.body.classList.remove('resizing');
+      rz.removeEventListener('pointermove', move); rz.removeEventListener('pointerup', up);
+    };
     rz.addEventListener('pointermove', move);
     rz.addEventListener('pointerup', up);
     return;

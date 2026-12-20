@@ -68,6 +68,12 @@ pub fn parse_store_id(input: &str) -> Option<String> {
         .map(|s| s.to_string())
 }
 
+/// URL de téléchargement d'une extension (fichier .crx ou service de mise à jour de Google).
+pub fn is_crx_url(url: &str) -> bool {
+    let u = url.to_ascii_lowercase();
+    u.split(['?', '#']).next().is_some_and(|p| p.ends_with(".crx")) || u.contains("/service/update2/crx")
+}
+
 /// Télécharge un CRX depuis le Chrome Web Store et le décompresse dans `ext_root/<id>`.
 pub fn download_from_store(store_id: &str, ext_root: &Path, chromium_version: &str) -> anyhow::Result<PathBuf> {
     let url = format!(

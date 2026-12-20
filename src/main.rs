@@ -63,6 +63,9 @@ pub enum UserEvent {
     ExtListed(Vec<(String, String, bool)>),
     ExtChanged,
     PopupFocusLost(&'static str),
+    PopupLoaded,
+    InstallCrx(String),
+    PopupSize(f64, f64),
     Focused(Id),
     UiFocused,
     Tick,
@@ -320,6 +323,10 @@ struct App {
     palette_opened_at: Instant,
     /// Position imposée de l'overlay (menus, panneaux) ; None = barre d'adresse centrée
     overlay_rect: Option<R>,
+    /// Bord supérieur du bouton auquel l'overlay est ancré (il s'ouvre au-dessus)
+    overlay_above: Option<f64>,
+    /// Ancrage de la popup d'extension : (x, bord haut du bouton)
+    popup_anchor: (f64, f64),
     popup: Option<WebView>,
     popup_opened_at: Instant,
     refocus_at: Option<Instant>,
@@ -444,6 +451,8 @@ impl App {
             palette_payload: None,
             palette_opened_at: Instant::now(),
             overlay_rect: None,
+            overlay_above: None,
+            popup_anchor: (10.0, 10.0),
             popup: None,
             popup_opened_at: Instant::now(),
             refocus_at: None,
@@ -666,6 +675,18 @@ impl App {
             .with_clipboard(true)
             .with_hotkeys_zoom(true)
             .with_autoplay(true)
+            .with_download_started_handler({
+                let p = self.proxy.clone();
+                move |url, _path| {
+                    // WebView2 ne sait pas installer un .crx : il le télécharge puis échoue
+                    // (« Download interrupted »). On l'intercepte et on l'installe nous-mêmes.
+                    if extensions::is_crx_url(&url) {
+                        let _ = p.send_event(UserEvent::InstallCrx(url));
+                        return false;
+                    }
+                    true
+                }
+            })
             .with_browser_extensions_enabled(true)
             .with_environment(self.env.clone())
             .with_theme(if self.cfg.theme.mode == "light" { wry::Theme::Light } else { wry::Theme::Dark });
@@ -1230,7 +1251,7 @@ impl App {
     }
 
     /// Affiche un menu ou un panneau flottant (au-dessus des pages) à la position donnée.
-    fn show_overlay(&mut self, payload: Value, x: f64, y: f64, w: f64, h: f64) {
+    fn show_overlay(&mut self, payload: Value, x: f64, y: f64, w: f64, h: f64, above: Option<f64>) {
         self.close_popup();
         self.ensure_palette();
         if self.palette.is_none() {
@@ -1239,6 +1260,8 @@ impl App {
         let (ww, wh) = self.logical_size();
         let w = w.clamp(120.0, (ww - 8.0).max(120.0));
         let h = h.clamp(40.0, (wh - 8.0).max(40.0));
+        self.overlay_above = above;
+        let y = above.map_or(y, |a| a - h);
         self.overlay_rect = Some(R { x: x.clamp(4.0, (ww - w - 4.0).max(4.0)), y: y.clamp(4.0, (wh - h - 4.0).max(4.0)), w, h });
         self.present_overlay(payload);
     }
@@ -1248,6 +1271,10 @@ impl App {
         let (_, wh) = self.logical_size();
         if let Some(r) = self.overlay_rect.as_mut() {
             r.h = h.clamp(40.0, (wh - 8.0).max(40.0));
+            if let Some(a) = self.overlay_above {
+                // Ouvert au-dessus d'un bouton : le bas du menu reste collé au bouton.
+                r.y = (a - r.h).max(4.0);
+            }
             if r.y + r.h > wh - 4.0 {
                 r.y = (wh - r.h - 4.0).max(4.0);
             }
@@ -1269,7 +1296,7 @@ impl App {
         let _ = p.focus();
     }
 
-    fn adblock_panel(&mut self, x: f64, y: f64) {
+    fn adblock_panel(&mut self, x: f64, y: f64, above: Option<f64>) {
         let Some(id) = self.session.active_tab() else { return };
         let url = self.session.tab(id).map(|t| t.url.clone()).unwrap_or_default();
         let web = url.starts_with("http://") || url.starts_with("https://");
@@ -1286,7 +1313,7 @@ impl App {
             "page": self.adblock.counts.borrow().get(&id).copied().unwrap_or(0),
             "total": *self.adblock.total.borrow(),
         });
-        self.show_overlay(payload, x, y, 280.0, 210.0);
+        self.show_overlay(payload, x, y, 280.0, 210.0, above);
     }
 
     fn show_palette(&mut self, mode: &str) {
@@ -1342,7 +1369,9 @@ impl App {
 
     // ----- popup d'extension -----------------------------------------------
 
-    fn open_ext_popup(&mut self, id: &str, x: f64, y: f64) {
+    /// Popup d'extension ancrée au-dessus du bouton (bas de la popup = haut du bouton),
+    /// puis redimensionnée selon la taille réelle de son contenu une fois chargée.
+    fn open_ext_popup(&mut self, id: &str, x: f64, above: f64) {
         self.close_popup();
         let Some(ext) = self.ext_list.iter().find(|e| e.id == id) else { return };
         if ext.meta.popup.is_empty() {
@@ -1356,11 +1385,18 @@ impl App {
         }
         let url = format!("chrome-extension://{}/{}", ext.id, ext.meta.popup.trim_start_matches('/'));
         let (w, h) = self.logical_size();
-        let (pw, ph) = (400.0_f64.min(w - 20.0), 580.0_f64.min(h - 20.0));
-        let px = x.clamp(10.0, (w - pw - 10.0).max(10.0));
-        let py = y.clamp(10.0, (h - ph - 10.0).max(10.0));
+        let (pw, ph) = (360.0_f64.min(w - 20.0), 420.0_f64.min(h - 20.0));
+        self.popup_anchor = (x, above);
+        let px = x.clamp(8.0, (w - pw - 8.0).max(8.0));
+        let py = (above - ph).clamp(8.0, (h - ph - 8.0).max(8.0));
+        let p = self.proxy.clone();
         let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_url(url)
+            .with_on_page_load_handler(move |ev, _| {
+                if matches!(ev, wry::PageLoadEvent::Finished) {
+                    let _ = p.send_event(UserEvent::PopupLoaded);
+                }
+            })
             .with_bounds(Rect { position: LogicalPosition::new(px, py).into(), size: LogicalSize::new(pw, ph).into() })
             .with_environment(self.env.clone())
             .with_browser_extensions_enabled(true)
@@ -1374,6 +1410,35 @@ impl App {
             self.popup = Some(v);
             self.popup_opened_at = Instant::now();
         }
+    }
+
+    fn measure_popup(&self) {
+        let Some(v) = &self.popup else { return };
+        let p = self.proxy.clone();
+        // Taille « naturelle » du contenu, comme Chrome pour les popups d'action.
+        let js = "(()=>{const b=document.body;if(!b)return [0,0];const s=b.style.cssText;b.style.width='max-content';b.style.display='inline-block';\
+                  const r=b.getBoundingClientRect();b.style.cssText=s;return [Math.ceil(r.width),Math.ceil(Math.max(r.height,b.scrollHeight))];})()";
+        let _ = v.evaluate_script_with_callback(js, move |res| {
+            if let Ok(Value::Array(a)) = serde_json::from_str::<Value>(&res) {
+                if let (Some(w), Some(h)) = (a.first().and_then(|x| x.as_f64()), a.get(1).and_then(|x| x.as_f64())) {
+                    let _ = p.send_event(UserEvent::PopupSize(w, h));
+                }
+            }
+        });
+    }
+
+    fn resize_popup(&mut self, cw: f64, ch: f64) {
+        let Some(v) = &self.popup else { return };
+        if cw < 10.0 || ch < 10.0 {
+            return;
+        }
+        let (w, h) = self.logical_size();
+        let pw = cw.clamp(200.0, 800.0).min(w - 16.0);
+        let ph = ch.clamp(100.0, 600.0).min(h - 16.0);
+        let (x, above) = self.popup_anchor;
+        let px = x.clamp(8.0, (w - pw - 8.0).max(8.0));
+        let py = (above - ph).clamp(8.0, (h - ph - 8.0).max(8.0));
+        let _ = v.set_bounds(Rect { position: LogicalPosition::new(px, py).into(), size: LogicalSize::new(pw, ph).into() });
     }
 
     fn close_popup(&mut self) {
@@ -1406,6 +1471,9 @@ impl App {
         let url = live.snap.url.clone();
         if !(url.starts_with("http://") || url.starts_with("https://")) || url.starts_with(INTERNAL) {
             return;
+        }
+        if blocker::host_of(&url) == "chromewebstore.google.com" {
+            let _ = live.wv.evaluate_script(CWS_HOOK);
         }
         let cfg = self.adblock.cfg.borrow();
         let generichide = self.adblock.cosmetic.borrow().get(&id).is_none_or(|c| c.1);
@@ -1871,6 +1939,12 @@ impl App {
                     self.popup = None;
                 }
             }
+            UserEvent::PopupLoaded => self.measure_popup(),
+            UserEvent::InstallCrx(url) => match extensions::parse_store_id(&url) {
+                Some(sid) => self.install_extension(&sid),
+                None => self.toast("Ce fichier .crx ne vient pas du Chrome Web Store : installation impossible"),
+            },
+            UserEvent::PopupSize(w, h) => self.resize_popup(w, h),
             UserEvent::Tick => self.tick(),
         }
     }
@@ -2154,7 +2228,8 @@ impl App {
             "sidebar_width" => {
                 if let Some(w) = v["w"].as_f64() {
                     match self.cfg.sidebar_mode.as_str() {
-                        "full" if w < 120.0 => self.set_sidebar_mode("icons"),
+                        // Entre 90 et 180 px, la barre reste complète à sa largeur minimale.
+                        "full" if w < 90.0 => self.set_sidebar_mode("icons"),
                         "icons" if w > 150.0 => {
                             self.cfg.theme.sidebar_width = w.clamp(180.0, 520.0);
                             self.set_sidebar_mode("full");
@@ -2177,6 +2252,7 @@ impl App {
             }
             "win_min" => self.window.set_minimized(true),
             "win_max" => {
+                self.win_drag = None;
                 let m = self.window.is_maximized();
                 self.window.set_maximized(!m);
             }
@@ -2193,12 +2269,12 @@ impl App {
                 let (x, y) = (v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0));
                 let (w, h) = (v["w"].as_f64().unwrap_or(220.0), v["h"].as_f64().unwrap_or(200.0));
                 let payload = json!({"mode": "menu", "items": v["items"], "theme": self.theme_vars(), "user_chrome": self.user_chrome});
-                self.show_overlay(payload, x, y, w, h);
+                self.show_overlay(payload, x, y, w, h, v["above"].as_f64());
                 return;
             }
             "shield" => {
                 let (x, y) = (v["x"].as_f64().unwrap_or(0.0), v["y"].as_f64().unwrap_or(0.0));
-                self.adblock_panel(x, y);
+                self.adblock_panel(x, y, v["above"].as_f64());
                 return;
             }
             "open_url" => {
@@ -2247,9 +2323,9 @@ impl App {
             }
             "ext_popup" => {
                 if let Some(eid) = v["id"].as_str() {
-                    let (x, y) = (v["x"].as_f64().unwrap_or(10.0), v["y"].as_f64().unwrap_or(10.0));
+                    let (x, above) = (v["x"].as_f64().unwrap_or(10.0), v["above"].as_f64().unwrap_or(10.0));
                     let eid = eid.to_string();
-                    self.open_ext_popup(&eid, x, y);
+                    self.open_ext_popup(&eid, x, above);
                 }
             }
             "install_store" => {
@@ -2367,6 +2443,16 @@ impl App {
     fn handle_page(&mut self, id: Id, uri: &str, v: &Value) {
         let cmd = v["cmd"].as_str().unwrap_or("");
         // Commandes autorisées pour n'importe quelle page : filtrage cosmétique.
+        // Bouton d'installation du Chrome Web Store (seulement depuis le Store lui-même).
+        if cmd == "cws_install" {
+            let top = self.views.get(&id).map(|l| wv::snapshot(&l.wv).url).unwrap_or_default();
+            if blocker::host_of(&top) == "chromewebstore.google.com" {
+                if let Some(sid) = extensions::parse_store_id(&top) {
+                    self.install_extension(&sid);
+                }
+            }
+            return;
+        }
         if cmd == "cosmetic" {
             let Some(live) = self.views.get(&id) else { return };
             let to_vec = |k: &str| -> Vec<String> {
@@ -2577,6 +2663,21 @@ fn install_lost_focus(view: &WebView, proxy: EventLoopProxy<UserEvent>, which: &
         );
     }
 }
+
+/// Chrome Web Store : le bouton « Ajouter à Chrome » appelle une API privée de Chrome
+/// (chrome.webstorePrivate) absente de WebView2. On intercepte le clic pour installer
+/// l'extension avec Ferrum (téléchargement du CRX, décompression, AddBrowserExtension).
+const CWS_HOOK: &str = r#"(()=>{
+if(window.__ferrumCws)return;window.__ferrumCws=1;
+const re=/^\s*(ajouter|add to|installer|install|obtenir|get)(\s|$)/i;
+document.addEventListener('click',(e)=>{
+ const b=e.target.closest&&e.target.closest('button,[role=button]');
+ if(!b)return;const t=(b.innerText||b.getAttribute('aria-label')||'').trim();
+ if(!re.test(t)||!/\/detail\//.test(location.pathname))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ window.ipc&&window.ipc.postMessage(JSON.stringify({cmd:'cws_install'}));
+},true);
+})();"#;
 
 /// Script injecté dans les pages : collecte classes/ids pour les règles cosmétiques génériques.
 const COSMETIC_COLLECTOR: &str = r#"(()=>{
