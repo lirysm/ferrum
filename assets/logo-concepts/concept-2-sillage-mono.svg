@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="currentColor">
+  <g transform="translate(32 32) scale(1.25) translate(-32.5 -32)">
+    <path d="M22 48L31.6 16H54L51.9 23H36.5L34.7 29H48L46.2 35H32.9L29 48Z"/>
+    <path d="M12 18H28L27.1 21H11.1ZM14 30.5H24.3L23.4 33.5H13.1ZM13 44.5H20L19.1 47.5H12.1Z"/>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <clipPath id="ferrum-c1-tile"><rect x="2" y="2" width="60" height="60" rx="14"/></clipPath>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#1d1d1d"/>
+  <g clip-path="url(#ferrum-c1-tile)">
+    <path fill="#e4e4e4" fill-rule="evenodd" d="M0 19H22C37 19 50 27 57 37C59.5 40.6 58 45 53.5 45H0ZM28.5 23C35 23.3 42 26 47.5 31H40.5C37.5 27.5 33 25 28.5 23Z"/>
+    <path fill="#7ea6e0" d="M0 37.5H53L54.6 40.5H0Z"/>
+  </g>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#3a3a3a"/>
+</svg>
