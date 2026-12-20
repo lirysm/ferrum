@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Ferrum</title>
+<link rel="stylesheet" href="/common.css">
+<script src="/icons.js"></script>
+<style>
+html, body { overflow: hidden; background: var(--surface); user-select: none; }
+body { border: 1px solid var(--border); height: 100vh; }
+.view { display: none; height: 100%; }
+.view.on { display: flex; flex-direction: column; }
+
+/* Barre d'adresse */
+#bar { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 50px; border-bottom: 1px solid var(--border); flex: none; }
+#bar .icon { width: 18px; height: 18px; color: var(--text-muted); }
+#q { flex: 1; border: 0 !important; background: transparent !important; font-size: 15px; height: 40px; padding: 0; user-select: text; }
+#mode { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+#list { flex: 1; overflow-y: auto; padding: 4px; }
+.group { font-size: 11.5px; color: var(--text-muted); padding: 8px 10px 3px; }
+.item { display: flex; align-items: center; gap: 11px; padding: 0 10px; height: 36px; border-radius: calc(var(--radius) - 2px); }
+.item.sel { background: var(--hover); }
+.item .ic { width: 18px; display: grid; place-items: center; flex: none; color: var(--text-muted); }
+.item .ic img { width: 16px; height: 16px; border-radius: 3px; }
+.item .t1 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.item .t2 { color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; min-width: 0; font-size: 12px; }
+.item .hint { font-size: 11.5px; color: var(--text-muted); white-space: nowrap; margin-left: auto; padding-left: 10px; }
+
+/* Menus */
+#menu { padding: 4px; }
+.mi { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: calc(var(--radius) - 2px); white-space: nowrap; }
+.mi:hover, .mi.sel { background: var(--hover); }
+.mi .ic { width: 16px; display: grid; place-items: center; color: var(--text-muted); flex: none; }
+.mi .ic img { width: 16px; height: 16px; }
+.mi .lb { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.mi kbd { margin-left: auto; }
+.mi.danger { color: #e5534b; }
+.mi.danger .ic { color: inherit; }
+.mi.muted { color: var(--text-muted); }
+.msep { height: 1px; background: var(--border); margin: 4px 2px; }
+.mhead { font-size: 11.5px; color: var(--text-muted); padding: 6px 8px 2px; height: 24px; }
+.sw { display: flex; gap: 7px; padding: 6px 8px 8px; height: 34px; }
+.sw span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; }
+.sw span:hover { border-color: var(--text); }
+.icons { display: grid; grid-template-columns: repeat(7, 28px); gap: 2px; padding: 2px 6px 6px; }
+.icons span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: var(--text-muted); }
+.icons span:hover { background: var(--hover); color: var(--text); }
+
+/* Panneau du bloqueur */
+#ab { padding: 14px 16px; gap: 12px; }
+#ab .host { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ab .big { display: flex; align-items: baseline; gap: 8px; }
+#ab .big b { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+#ab .muted { color: var(--text-muted); font-size: 12px; }
+#ab .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#ab .links { display: flex; gap: 8px; margin-top: auto; }
+#ab .links .btn { flex: 1; justify-content: center; height: 28px; font-size: 12px; }
+</style>
+<style id="userchrome"></style>
+</head>
+<body>
+<div class="view" id="addr">
+  <div id="bar">
+    <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="Rechercher ou saisir une adresse">
+    <span id="mode"></span>
+  </div>
+  <div id="list"></div>
+</div>
+<div class="view" id="menu"></div>
+<div class="view" id="ab"></div>
+<script>
+'use strict';
+const send = (cmd, o = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...o }));
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MODES = { current: '', new: 'Nouvel onglet', split: 'Nouveau panneau', command: 'Commandes' };
+
+let P = null;
+let hist = [];
+let items = [];
+let sel = 0;
+let menuItems = [];
+
+function show(id) { document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === id)); }
+function reportSize(el) { requestAnimationFrame(() => send('size', { h: Math.ceil(el.scrollHeight) + 2 })); }
+
+window.palette = {
+  open(p) {
+    P = p;
+    const r = document.documentElement.style;
+    for (const [k, v] of Object.entries(p.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
+    $('#userchrome').textContent = p.user_chrome || '';
+    if (p.mode === 'menu') return openMenu(p.items);
+    if (p.mode === 'adblock') return openAdblock(p);
+    show('addr');
+    hist = [];
+    $('#mode').textContent = MODES[p.mode] || '';
+    const q = $('#q');
+    q.value = p.mode === 'command' ? '>' : p.mode === 'current' ? p.current : '';
+    setTimeout(() => { q.focus(); q.select(); }, 0);
+    update();
+  },
+  history(q, list) {
+    if (q !== $('#q').value.trim()) return;
+    hist = list;
+    build();
+  },
+};
+
+// ---------------------------------------------------------------- menus
+function openMenu(list) {
+  menuItems = list;
+  sel = -1;
+  let html = '';
+  list.forEach((it, i) => {
+    if (it.sep) html += '<div class="msep"></div>';
+    else if (it.heading) html += `<div class="mhead">${esc(it.heading)}</div>`;
+    else if (it.swatches) html += `<div class="sw">${it.swatches.map((c) => `<span style="background:${esc(c)}" data-i="${i}" data-v="${esc(c)}"></span>`).join('')}</div>`;
+    else if (it.icons) html += `<div class="icons">${it.icons.map((n) => `<span data-i="${i}" data-v="${n}">${icon(n)}</span>`).join('')}</div>`;
+    else {
+      const ic = it.img ? `<img src="${esc(it.img)}">` : it.checked ? icon('chev').replace('<path d="M7 10l5 5 5-5"/>', '<path d="M5 12.5l4.5 4.5L19 7.5"/>') : it.icon ? icon(it.icon) : '';
+      html += `<div class="mi ${it.danger ? 'danger' : ''} ${it.muted ? 'muted' : ''}" data-i="${i}">
+        <span class="ic" ${it.color ? `style="color:${esc(it.color)}"` : ''}>${ic}</span><span class="lb">${esc(it.label)}</span>${it.kbd ? `<kbd>${esc(it.kbd)}</kbd>` : ''}</div>`;
+    }
+  });
+  const m = $('#menu');
+  m.innerHTML = html;
+  show('menu');
+  document.body.focus();
+  reportSize(m);
+}
+
+function pick(i, value) {
+  const it = menuItems[i];
+  if (!it) return;
+  const ui = { ...it.ui };
+  if (value != null && it.key) ui[it.key] = value;
+  send('pick', { ui });
+}
+
+$('#menu').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-i]');
+  if (el) pick(Number(el.dataset.i), el.dataset.v);
+});
+$('#menu').addEventListener('mousemove', (e) => {
+  const el = e.target.closest('.mi');
+  document.querySelectorAll('.mi').forEach((x) => x.classList.toggle('sel', x === el));
+  sel = el ? Number(el.dataset.i) : -1;
+});
+
+// ---------------------------------------------------------------- bloqueur
+function openAdblock(p) {
+  const el = $('#ab');
+  const fmt = (n) => Number(n).toLocaleString('fr-FR');
+  let body;
+  if (!p.web) body = `<div class="muted">Pas de bloqueur sur les pages internes.</div>`;
+  else body = `
+    <div><div class="host">${esc(p.host)}</div>
+      <div class="muted">${!p.enabled ? 'Bloqueur désactivé' : !p.ready ? (p.building ? 'Téléchargement des listes…' : 'Listes non chargées') : !p.site_on ? 'Désactivé sur ce site' : 'Publicités et traqueurs bloqués'}</div></div>
+    <div class="big"><b>${p.site_on && p.enabled ? fmt(p.page) : '–'}</b><span class="muted">sur cette page · ${fmt(p.total)} au total</span></div>
+    <label class="row"><span>Actif sur ce site</span><span class="switch"><input type="checkbox" id="siteon" ${p.site_on ? 'checked' : ''} ${p.enabled ? '' : 'disabled'}><span></span></span></label>`;
+  el.innerHTML = body + `
+    <label class="row"><span>Bloqueur activé</span><span class="switch"><input type="checkbox" id="allon" ${p.enabled ? 'checked' : ''}><span></span></span></label>
+    <div class="links"><button class="btn" id="abset">Réglages</button><button class="btn" id="abreload">Recharger</button></div>`;
+  show('ab');
+  reportSize(el);
+  const so = $('#siteon');
+  if (so) so.onchange = () => send('pick', { ui: { cmd: 'toggle_adblock_site' } });
+  $('#allon').onchange = (e) => send('pick', { ui: { cmd: 'adblock_enabled', on: e.target.checked } });
+  $('#abset').onclick = () => send('pick', { ui: { cmd: 'open_url', url: 'ferrum://settings#adblock' } });
+  $('#abreload').onclick = () => send('pick', { ui: { cmd: 'nav', action: 'reload' } });
+}
+
+// ---------------------------------------------------------------- barre d'adresse
+function looksLikeUrl(s) {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^(about|data|ferrum|edge|chrome-extension):/i.test(s) || (/^[^\s]+\.[a-z]{2,}(\/|:|$)/i.test(s)) || /^localhost(:\d+)?/.test(s);
+}
+function matches(q, ...fields) {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = fields.join(' ').toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+let qTimer = null;
+function update() {
+  const q = $('#q').value.trim();
+  clearTimeout(qTimer);
+  if (q && !q.startsWith('>')) qTimer = setTimeout(() => send('query', { q }), 40);
+  else hist = [];
+  sel = 0;
+  build();
+}
+
+function build() {
+  if (!P) return;
+  const q = $('#q').value.trim();
+  items = [];
+  if (q.startsWith('>') || P.mode === 'command') {
+    const cq = q.replace(/^>/, '').trim();
+    for (const c of P.commands) if (!cq || matches(cq, c.label, c.id)) items.push({ kind: 'action', group: '', id: c.id, t1: c.label, hint: (c.keys || [])[0] || '' });
+  } else if (q) {
+    if (looksLikeUrl(q)) items.push({ kind: 'go', input: q, t1: q, icon: 'globe' });
+    items.push({ kind: 'go', input: q, t1: q, t2: P.search_name, icon: 'search' });
+    for (const t of P.tabs.filter((t) => matches(q, t.title, t.url)).slice(0, 6)) items.push({ kind: 'switch', group: 'Onglets', id: t.id, t1: t.title || t.url, t2: t.url, fav: t.favicon });
+    const open = new Set(P.tabs.map((t) => t.url));
+    for (const h of hist) if (!open.has(h.url)) items.push({ kind: 'go', group: 'Historique', input: h.url, raw: true, t1: h.title || h.url, t2: h.url, icon: 'globe' });
+    for (const c of P.commands.filter((c) => matches(q, c.label)).slice(0, 4)) items.push({ kind: 'action', group: 'Commandes', id: c.id, t1: c.label, hint: (c.keys || [])[0] || '' });
+  } else {
+    for (const t of P.tabs.slice(-8).reverse()) items.push({ kind: 'switch', group: 'Onglets', id: t.id, t1: t.title || t.url, t2: t.url, fav: t.favicon });
+  }
+  sel = Math.min(sel, Math.max(0, items.length - 1));
+  let html = '', g = null;
+  items.forEach((it, i) => {
+    if ((it.group || '') !== g) { g = it.group || ''; if (g) html += `<div class="group">${esc(g)}</div>`; }
+    const ic = it.fav ? `<img src="${esc(it.fav)}" onerror="this.remove()">` : icon(it.icon || (it.kind === 'action' ? 'dots' : 'globe'));
+    html += `<div class="item ${i === sel ? 'sel' : ''}" data-i="${i}"><span class="ic">${ic}</span>
+      <span class="t1">${esc(it.t1)}</span>${it.t2 ? `<span class="t2">${it.kind === 'switch' || it.raw ? '— ' : ''}${esc(it.t2)}</span>` : ''}
+      ${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : it.kind === 'switch' ? '<span class="hint">Basculer</span>' : ''}</div>`;
+  });
+  $('#list').innerHTML = html;
+  const s = $('#list .sel');
+  if (s) s.scrollIntoView({ block: 'nearest' });
+}
+
+function run(i, mods = {}) {
+  const it = items[i];
+  const q = $('#q').value.trim();
+  let mode = P.mode === 'command' ? 'new' : P.mode;
+  if (mods.shift) mode = 'split';
+  else if (mods.alt) mode = 'new';
+  if (!it) { if (q) send('go', { input: q, mode }); return; }
+  if (it.kind === 'action') send('action', { name: it.id });
+  else if (it.kind === 'switch' && !mods.shift) send('switch', { id: it.id });
+  else if (it.kind === 'switch') send('go', { input: it.t2, raw: true, mode });
+  else send('go', { input: it.input, raw: !!it.raw, mode });
+}
+
+$('#q').addEventListener('input', update);
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); build(); }
+  else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) { e.preventDefault(); sel = Math.max(0, sel - 1); build(); }
+  else if (e.key === 'Enter') { e.preventDefault(); run(sel, { shift: e.shiftKey, alt: e.altKey }); }
+});
+$('#list').addEventListener('mousemove', (e) => {
+  const it = e.target.closest('.item');
+  if (it && Number(it.dataset.i) !== sel) { sel = Number(it.dataset.i); document.querySelectorAll('.item').forEach((x) => x.classList.toggle('sel', Number(x.dataset.i) === sel)); }
+});
+$('#list').addEventListener('mousedown', (e) => {
+  const it = e.target.closest('.item');
+  if (it) { e.preventDefault(); run(Number(it.dataset.i), { shift: e.shiftKey, alt: e.altKey }); }
+});
+
+// Clavier commun : Échap ferme ; flèches + Entrée dans les menus
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); send('close'); return; }
+  if (!$('#menu').classList.contains('on')) return;
+  const entries = [...document.querySelectorAll('.mi')];
+  if (!entries.length) return;
+  let k = entries.findIndex((x) => x.classList.contains('sel'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    k = e.key === 'ArrowDown' ? (k + 1) % entries.length : (k - 1 + entries.length) % entries.length;
+    entries.forEach((x, j) => x.classList.toggle('sel', j === k));
+  } else if (e.key === 'Enter' && k >= 0) {
+    pick(Number(entries[k].dataset.i));
+  }
+});
+
+send('loaded');
+</script>
+</body>
+</html>

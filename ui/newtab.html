@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Nouvel onglet</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/common.css">
+<script src="/icons.js"></script>
+<style>
+html, body { overflow: hidden; }
+#bg { position: fixed; inset: -40px; background-size: cover; background-position: center; z-index: 0; }
+#dim { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+main {
+  position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 22px; padding: 0 24px 8vh;
+}
+body.top main { justify-content: flex-start; padding-top: 16vh; }
+#clock { font-size: 64px; font-weight: 300; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
+#greet { font-size: 15px; color: var(--text-muted); margin-top: -12px; }
+body.img #greet { color: color-mix(in srgb, #fff 80%, transparent); }
+body.img { color: #fff; }
+form { width: min(600px, 100%); position: relative; }
+#q {
+  width: 100%; height: 46px; border-radius: var(--radius); padding: 0 16px 0 44px; font-size: 15px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+body.img #q { background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(14px); border-color: color-mix(in srgb, #fff 14%, transparent); color: var(--text); }
+form .icon { position: absolute; left: 15px; top: 14px; width: 18px; height: 18px; color: var(--text-muted); }
+#dial { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(640px, 100%); }
+.d { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 84px; padding: 10px 4px; border-radius: var(--radius); text-decoration: none; color: inherit; }
+.d:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+body.img .d:hover { background: rgba(255,255,255,.1); }
+.d .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); font-weight: 600; }
+.d .ic img { width: 20px; height: 20px; }
+.d span { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="dim"></div>
+<main>
+  <div id="clock"></div>
+  <div id="greet"></div>
+  <form id="f"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="q" autocomplete="off" placeholder="Rechercher ou saisir une adresse"></form>
+  <div id="dial"></div>
+</main>
+<script>
+'use strict';
+const send = (cmd, o = {}) => window.ipc && window.ipc.postMessage(JSON.stringify({ cmd, ...o }));
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/// Valeur de fond : URL d'image, ferrum://…, ou valeur CSS (dégradé, url(...)).
+function cssBackground(v) {
+  v = (v || '').trim();
+  if (!v) return 'none';
+  if (/^(linear|radial|conic|repeating)-gradient\(|^url\(/i.test(v)) return v;
+  return `url("${v.replace(/^ferrum:\/\/localhost\//, 'http://ferrum.localhost/').replace(/"/g, '%22')}")`;
+}
+
+window.ferrumHello = (d) => {
+  const r = document.documentElement.style;
+  for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
+  const n = d.newtab;
+  const hasImg = !!(n.background || '').trim();
+  $('#bg').style.backgroundImage = cssBackground(n.background);
+  $('#bg').style.filter = n.blur ? `blur(${n.blur}px)` : '';
+  $('#dim').style.background = hasImg ? `rgba(0,0,0,${n.dim})` : 'transparent';
+  document.body.classList.toggle('img', hasImg);
+  document.body.classList.toggle('top', n.align === 'top');
+  $('#clock').style.display = n.show_clock ? '' : 'none';
+  $('#greet').textContent = n.greeting || '';
+  $('#greet').style.display = n.greeting ? '' : 'none';
+  $('#f').style.display = n.show_search ? '' : 'none';
+  $('#q').placeholder = `Rechercher avec ${d.search_name} ou saisir une adresse`;
+  $('#dial').style.display = n.show_dial ? '' : 'none';
+  $('#dial').innerHTML = d.speed_dial.map((s) => {
+    let host = '';
+    try { host = new URL(s.url).hostname; } catch {}
+    const letter = esc((s.title || '?')[0].toUpperCase());
+    return `<a class="d" href="${esc(s.url)}"><div class="ic"><img src="https://${esc(host)}/favicon.ico" onerror="this.replaceWith(document.createTextNode('${letter}'))"></div><span>${esc(s.title)}</span></a>`;
+  }).join('');
+};
+const tick = () => { $('#clock').textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+tick(); setInterval(tick, 5000);
+$('#f').addEventListener('submit', (e) => { e.preventDefault(); const v = $('#q').value.trim(); if (v) send('search', { input: v }); });
+send('hello');
+setTimeout(() => $('#q').focus(), 50);
+</script>
+</body>
+</html>

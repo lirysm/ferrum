@@ -1,0 +1,54 @@
+name: Release
+
+# Pousser un tag « vX.Y.Z » compile Ferrum et publie l'installeur et la version portable.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Version
+        id: v
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Tests
+        run: cargo test --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Installeur (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.v.outputs.version }}" installer\ferrum.iss
+
+      - name: Version portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\portable | Out-Null
+          Copy-Item target\release\ferrum.exe, LICENSE, README.md dist\portable\
+          Compress-Archive -Path dist\portable\* -DestinationPath "dist\Ferrum-${{ steps.v.outputs.version }}-portable.zip"
+
+      - name: Publication
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Ferrum ${{ steps.v.outputs.version }}
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.v.outputs.version) }}
+          generate_release_notes: true
+          files: |
+            dist/Ferrum-${{ steps.v.outputs.version }}-setup.exe
+            dist/Ferrum-${{ steps.v.outputs.version }}-portable.zip

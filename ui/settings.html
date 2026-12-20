@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Paramètres</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/common.css">
+<script src="/icons.js"></script>
+<style>
+/* Le fond (image éventuelle) est une couche fixe unique : pas de jointure entre le menu et le contenu. */
+#bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; }
+#dim { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.wrap { position: relative; z-index: 1; display: flex; min-height: 100vh; }
+nav { width: 200px; flex: none; padding: 26px 10px 16px 14px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1px; }
+nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; padding: 0 10px 18px; }
+nav .brand img { width: 20px; height: 20px; }
+nav a { display: block; padding: 6px 10px; border-radius: calc(var(--radius) - 1px); color: var(--text-muted); text-decoration: none; }
+nav a:hover { color: var(--text); background: var(--hover); }
+nav a.on { color: var(--text); background: var(--hover); font-weight: 600; }
+nav .grow { flex: 1; }
+nav .ver { font-size: 11px; color: var(--text-muted); padding: 0 10px; line-height: 1.5; }
+main { flex: 1; min-width: 0; padding: 30px 40px 80px; max-width: 820px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 22px; }
+h2 { font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin: 26px 0 4px; }
+h2:first-of-type { margin-top: 0; }
+.f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 46px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.f > label { flex: 1 1 190px; min-width: 0; }
+.f > :not(label), .f > label.switch { flex: none; max-width: 100%; }
+.f.col > label { flex: none; }
+.f > label small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 1px; }
+.f input[type=text], .f select { width: min(280px, 100%); }
+.f input[type=number] { width: 90px; }
+.f input[type=range] { width: 180px; }
+.f .val { width: 46px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.f.col { flex-direction: column; align-items: stretch; gap: 8px; }
+.f .ctl { display: flex; gap: 6px; align-items: center; }
+input[type=color] { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; background: transparent; }
+.colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 24px; }
+.colors .f input[type=text] { width: 96px; font: 12px "Cascadia Mono", Consolas, monospace; }
+.presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 14px; border-bottom: 1px solid var(--border); }
+.preset { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 6px; border-radius: calc(var(--radius) - 1px); border: 1px solid var(--border); background: transparent; color: var(--text); }
+.preset:hover { background: var(--hover); }
+.preset.on { border-color: var(--accent); }
+.preset i { width: 20px; height: 20px; border-radius: 5px; display: block; border: 1px solid rgba(127,127,127,.25); position: relative; overflow: hidden; }
+.preset i b { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; }
+.keys { width: 100%; border-collapse: collapse; }
+.keys td { padding: 7px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.keys td:last-child { text-align: right; }
+.chip { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 2px 6px; padding: 2px 3px 2px 8px; border-radius: 5px; border: 1px solid var(--border); font-size: 12px; }
+.chip button { border: 0; background: transparent; color: var(--text-muted); width: 18px; height: 18px; border-radius: 4px; padding: 0; display: grid; place-items: center; }
+.chip button:hover { color: var(--text); background: var(--hover); }
+.chip button .icon { width: 12px; height: 12px; }
+.chip.rec { border-color: var(--accent); color: var(--text); padding-right: 8px; }
+.add { border: 1px dashed var(--border); background: transparent; color: var(--text-muted); border-radius: 5px; height: 22px; padding: 0 8px; font-size: 12px; margin-left: 6px; }
+.add:hover { color: var(--text); }
+.ext { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.ext img, .ext .noicon { width: 28px; height: 28px; border-radius: 6px; flex: none; }
+.ext .noicon { background: var(--hover); display: grid; place-items: center; color: var(--text-muted); }
+.ext .info { flex: 1; min-width: 0; }
+.ext .ds { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext .acts { display: flex; gap: 6px; align-items: center; }
+.inline { display: flex; gap: 8px; padding: 10px 0; }
+.inline input { flex: 1; }
+.note { font-size: 12px; color: var(--text-muted); line-height: 1.55; padding: 4px 0 12px; }
+.report { white-space: pre; font: 11px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--text-muted); max-height: 200px; overflow: auto; padding: 8px 0; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0; }
+.empty { color: var(--text-muted); padding: 14px 0; }
+#saved { position: fixed; z-index: 5; bottom: 16px; right: 20px; background: var(--surface); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#saved.show { opacity: 1; }
+code { font: 12px "Cascadia Mono", Consolas, monospace; }
+/* Page étroite (panneau scindé) : le menu passe en haut, sur une ligne défilante. */
+@media (max-width: 760px) {
+  .wrap { flex-direction: column; }
+  nav { position: sticky; top: 0; z-index: 2; width: auto; height: auto; flex-direction: row; overflow-x: auto; padding: 10px 12px; gap: 2px; background: var(--bg); border-bottom: 1px solid var(--border); scrollbar-width: none; }
+  nav .brand, nav .grow, nav .ver { display: none; }
+  nav a { white-space: nowrap; }
+  main { padding: 20px 18px 60px; }
+}
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="dim"></div>
+<div class="wrap">
+<nav id="nav">
+  <div class="brand"><img src="/icon.svg" alt="">Ferrum</div>
+  <a data-s="appearance">Apparence</a>
+  <a data-s="layout">Barre latérale et panneaux</a>
+  <a data-s="home">Page d'accueil</a>
+  <a data-s="behavior">Recherche et démarrage</a>
+  <a data-s="keys">Raccourcis clavier</a>
+  <a data-s="adblock">Bloqueur</a>
+  <a data-s="extensions">Extensions</a>
+  <a data-s="css">CSS personnalisé</a>
+  <a data-s="data">Données et mémoire</a>
+  <div class="grow"></div>
+  <div class="ver" id="ver"></div>
+</nav>
+<main id="main"></main>
+</div>
+<div id="saved">Enregistré</div>
+<input type="file" id="file" accept="image/*" hidden>
+
+<script>
+'use strict';
+const send = (cmd, o = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...o }));
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let D = null;
+let cfg = null;
+let section = (location.hash || '#appearance').slice(1);
+let recording = null;
+let saveTimer = null;
+let uploadTarget = null;
+
+function cssBackground(v) {
+  v = (v || '').trim();
+  if (!v) return 'none';
+  if (/^(linear|radial|conic|repeating)-gradient\(|^url\(/i.test(v)) return v;
+  return `url("${v.replace(/^ferrum:\/\/localhost\//, 'http://ferrum.localhost/').replace(/"/g, '%22')}")`;
+}
+
+window.ferrumHello = (d) => {
+  const r = document.documentElement.style;
+  for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
+  const img = (d.settings_background || '').trim();
+  $('#bg').style.backgroundImage = cssBackground(img);
+  $('#dim').style.background = img ? `rgba(0,0,0,${d.settings_dim})` : 'transparent';
+};
+window.ferrumSettings = {
+  load(d) {
+    const first = !D;
+    D = d;
+    ferrumHello({ theme: d.theme, settings_background: d.config.settings_background, settings_dim: d.config.settings_dim });
+    $('#ver').textContent = `Ferrum ${d.version}\nChromium ${d.chromium}`;
+    $('#ver').style.whiteSpace = 'pre';
+    const editing = document.activeElement && document.activeElement.matches('input,textarea,select');
+    cfg = structuredClone(d.config);
+    if (first || !editing || section === 'extensions' || section === 'adblock') render();
+  },
+};
+
+const get = (path) => path.split('.').reduce((o, k) => o?.[k], cfg);
+function set(path, value) {
+  const keys = path.split('.');
+  let o = cfg;
+  keys.slice(0, -1).forEach((k) => (o = o[k]));
+  o[keys.at(-1)] = value;
+  queueSave();
+}
+function queueSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    send('settings_set', { config: cfg });
+    const s = $('#saved'); s.classList.add('show'); setTimeout(() => s.classList.remove('show'), 800);
+  }, 220);
+}
+
+// ----- composants -----
+const help = (h) => (h ? `<small>${h}</small>` : '');
+const sw = (path, label, h = '') => `<div class="f"><label>${label}${help(h)}</label>
+  <label class="switch"><input type="checkbox" data-bind="${path}" data-type="bool" ${get(path) ? 'checked' : ''}><span></span></label></div>`;
+const text = (path, label, h = '', ph = '') => `<div class="f"><label>${label}${help(h)}</label>
+  <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${esc(ph)}"></div>`;
+const range = (path, label, min, max, step = 1, unit = 'px', h = '') => `<div class="f"><label>${label}${help(h)}</label>
+  <input type="range" min="${min}" max="${max}" step="${step}" data-bind="${path}" data-type="num" data-unit="${unit}" value="${get(path)}">
+  <span class="val" data-val="${path}">${fmtVal(get(path), unit)}</span></div>`;
+const select = (path, label, opts, h = '') => `<div class="f"><label>${label}${help(h)}</label>
+  <select data-bind="${path}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${get(path) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+const num = (path, label, h = '') => `<div class="f"><label>${label}${help(h)}</label>
+  <input type="number" min="0" data-bind="${path}" data-type="num" value="${get(path)}"></div>`;
+const color = (path, label) => `<div class="f"><label>${label}</label><div class="ctl">
+  <input type="color" data-bind="${path}" value="${esc(toHex(get(path)))}"><input type="text" data-bind="${path}" value="${esc(get(path))}"></div></div>`;
+const image = (path, label, target, h = '') => `<div class="f"><label>${label}${help(h)}</label><div class="ctl">
+  <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="URL, dégradé CSS ou fichier" style="width:220px">
+  <button class="btn" data-upload="${target}" title="Choisir une image">${icon('image')}</button>
+  <button class="btn" data-clear="${path}" title="Retirer">${icon('x')}</button></div></div>`;
+function fmtVal(v, unit) { return unit === '%' ? Math.round(v * 100) + '%' : v + unit; }
+function toHex(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : '#000000'; }
+
+const SEARCH = [
+  ['DuckDuckGo', 'https://duckduckgo.com/?q=%s'], ['Google', 'https://www.google.com/search?q=%s'],
+  ['Brave Search', 'https://search.brave.com/search?q=%s'], ['Startpage', 'https://www.startpage.com/do/search?q=%s'],
+  ['Qwant', 'https://www.qwant.com/?q=%s'], ['Ecosia', 'https://www.ecosia.org/search?q=%s'],
+  ['Bing', 'https://www.bing.com/search?q=%s'], ['Kagi', 'https://kagi.com/search?q=%s'],
+];
+const EXTRA_LISTS = [
+  ['Bannières cookies', 'https://secure.fanboy.co.nz/fanboy-cookiemonster.txt'],
+  ['Nuisances (Fanboy)', 'https://secure.fanboy.co.nz/fanboy-annoyance.txt'],
+  ['Nuisances uBO', 'https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt'],
+  ['Boutons sociaux', 'https://easylist-downloads.adblockplus.org/fanboy-social.txt'],
+  ['Anti-anti-adblock', 'https://easylist-downloads.adblockplus.org/antiadblockfilters.txt'],
+];
+
+// ----- sections -----
+const S = {
+  appearance: () => `
+    <h1>Apparence</h1>
+    <h2>Thème</h2>
+    <div class="presets">${D.presets.map((p, i) => `
+      <button class="preset ${p.name === cfg.theme.name ? 'on' : ''}" data-preset="${i}"><i style="background:${esc(p.bg)}"><b style="background:${esc(p.accent)}"></b></i>${esc(p.name)}</button>`).join('')}</div>
+    <h2>Couleurs</h2>
+    <div class="colors">${color('theme.accent', 'Accent')}${color('theme.bg', 'Fond')}${color('theme.surface', 'Surfaces')}${color('theme.surface_hover', 'Surfaces actives')}
+      ${color('theme.text', 'Texte')}${color('theme.text_muted', 'Texte secondaire')}${color('theme.border', 'Bordures')}</div>
+    ${select('theme.mode', 'Mode', [['dark', 'Sombre'], ['light', 'Clair']], 'Transmis aux sites (prefers-color-scheme)')}
+    <h2>Fonds</h2>
+    ${image('theme.bg_image', "Fond de l'interface", 'ui', 'Derrière la barre latérale et autour des panneaux')}
+    ${image('settings_background', 'Fond des paramètres', 'settings')}
+    ${range('settings_dim', 'Assombrir le fond des paramètres', 0, 0.9, 0.05, '%')}
+    <h2>Formes et texte</h2>
+    ${range('theme.radius', 'Arrondi', 0, 16)}
+    ${range('theme.gap', 'Espacement', 0, 20)}
+    ${range('theme.pane_border', 'Bordure des panneaux', 0, 3)}
+    ${range('theme.font_size', 'Taille du texte', 11, 16)}
+    ${text('theme.font_family', 'Police', '', 'Segoe UI, system-ui')}`,
+  layout: () => `
+    <h1>Barre latérale et panneaux</h1>
+    <h2>Barre latérale</h2>
+    ${select('sidebar_mode', 'Affichage', [['full', 'Complète'], ['icons', 'Icônes seulement'], ['hidden', 'Masquée']], 'Ctrl+B pour passer de l\'un à l\'autre ; masquée, elle réapparaît au survol du bord')}
+    ${select('theme.sidebar_position', 'Position', [['left', 'Gauche'], ['right', 'Droite']])}
+    ${range('theme.sidebar_width', 'Largeur', 180, 520)}
+    ${select('theme.sidebar_style', 'Fond', [['flat', 'Fondu dans la fenêtre'], ['card', 'Panneau séparé']])}
+    ${select('theme.tab_style', 'Onglet actif', [['fill', 'Fond'], ['bar', 'Trait d\'accent'], ['outline', 'Contour']])}
+    ${range('theme.tab_height', 'Hauteur des onglets', 24, 44)}
+    <h2>Panneaux</h2>
+    ${select('split_layout', 'Disposition à plusieurs panneaux', [['cols', 'Colonnes'], ['rows', 'Lignes'], ['grid', 'Grille'], ['main', 'Principal et pile']], 'Ctrl+clic sur un onglet pour l\'ouvrir à côté')}
+    ${sw('compact', 'Mode compact', 'Remplace les barres d\'outils des panneaux par une seule bande de titre')}
+    ${range('theme.toolbar_height', 'Hauteur des barres d\'outils', 28, 48)}`,
+  home: () => `
+    <h1>Page d'accueil</h1>
+    <h2>Fond</h2>
+    ${image('newtab.background', 'Image de fond', 'newtab', 'Fichier local, adresse d\'image ou dégradé CSS')}
+    ${range('newtab.dim', 'Assombrir', 0, 0.9, 0.05, '%')}
+    ${range('newtab.blur', 'Flou', 0, 30)}
+    <h2>Contenu</h2>
+    ${sw('newtab.show_clock', 'Horloge')}
+    ${text('newtab.greeting', 'Message', '', 'Bonjour')}
+    ${sw('newtab.show_search', 'Champ de recherche')}
+    ${sw('newtab.show_dial', 'Accès rapides')}
+    ${select('newtab.align', 'Position du contenu', [['center', 'Centré'], ['top', 'En haut']])}
+    <div class="f col"><label>Accès rapides<small>Une ligne par site : Titre | adresse</small></label>
+    <textarea rows="6" id="dial">${esc(cfg.speed_dial.map((d) => `${d.title} | ${d.url}`).join('\n'))}</textarea></div>
+    ${text('new_tab_url', 'Page des nouveaux onglets', 'ferrum://newtab ou n\'importe quelle adresse')}`,
+  behavior: () => `
+    <h1>Recherche et démarrage</h1>
+    <h2>Recherche</h2>
+    <div class="f"><label>Moteur</label><select id="engine">${SEARCH.map(([n, u]) => `<option value="${esc(u)}" ${cfg.search_url === u ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="" ${SEARCH.some(([, u]) => u === cfg.search_url) ? '' : 'selected'}>Autre</option></select></div>
+    ${text('search_url', 'Adresse de recherche', '%s est remplacé par la requête')}
+    <h2>Démarrage</h2>
+    ${sw('restore_session', 'Rouvrir les onglets de la dernière session')}
+    <h2>Moteur (pris en compte au prochain lancement)</h2>
+    ${sw('smooth_scrolling', 'Défilement fluide')}
+    ${sw('force_dark_pages', 'Forcer le thème sombre des sites')}
+    ${text('user_agent', 'User-Agent', 'Vide : celui de Chromium')}
+    ${text('extra_browser_args', 'Arguments Chromium', '', '--lang=fr')}`,
+  keys: () => `
+    <h1>Raccourcis clavier</h1>
+    <table class="keys">${D.actions.map((a) => `
+      <tr><td>${esc(a.label)}</td><td>${(cfg.keybindings[a.id] || []).map((k, i) => `<span class="chip">${esc(k)}<button data-delkey="${a.id}" data-i="${i}" title="Retirer">${icon('x')}</button></span>`).join('')}
+      ${recording === a.id ? '<span class="chip rec">Appuyez sur une combinaison… (Échap pour annuler)</span>' : `<button class="add" data-addkey="${a.id}">Ajouter</button>`}</td></tr>`).join('')}
+    </table>
+    <div class="btns"><button class="btn" data-do="settings_reset_keys">Raccourcis par défaut</button></div>`,
+  adblock: () => `
+    <h1>Bloqueur</h1>
+    <div class="note">${(D.adblock_total || 0).toLocaleString('fr-FR')} requêtes bloquées depuis le lancement. Moteur adblock-rust, listes EasyList et uBlock Origin, scriptlets et redirections compris.</div>
+    ${sw('adblock.enabled', 'Bloqueur activé')}
+    ${sw('adblock.cosmetic', 'Masquer les emplacements publicitaires', 'Règles cosmétiques (##)')}
+    ${num('adblock.update_interval_hours', 'Mise à jour des listes (heures)')}
+    <h2>Listes</h2>
+    <div class="f col"><label>Adresses des listes<small>Une par ligne, format AdBlock / uBlock ou hosts</small></label>
+    <textarea rows="8" id="lists">${esc(cfg.adblock.lists.join('\n'))}</textarea></div>
+    <div class="btns">${EXTRA_LISTS.map(([n, u]) => `<button class="btn" data-addlist="${esc(u)}" ${cfg.adblock.lists.includes(u) ? 'disabled' : ''}>${icon('plus')}${esc(n)}</button>`).join('')}</div>
+    <div class="btns"><button class="btn primary" data-do="adblock_update" ${D.adblock_building ? 'disabled' : ''}>${D.adblock_building ? 'Mise à jour…' : 'Mettre à jour maintenant'}</button></div>
+    ${D.adblock_report ? `<div class="report">${esc(D.adblock_report)}</div>` : ''}
+    <h2>Règles personnelles</h2>
+    <div class="f col"><label>Syntaxe uBlock / AdBlock<small>Ex. ||exemple.com^ ou exemple.com##.banniere</small></label>
+    <textarea rows="6" id="rules" placeholder="||tracker.example^">${esc(cfg.adblock.custom_rules)}</textarea></div>
+    <div class="f col"><label>Sites exclus<small>Un domaine par ligne</small></label>
+    <textarea rows="4" id="allow">${esc(cfg.adblock.allowlist.join('\n'))}</textarea></div>`,
+  extensions: () => `
+    <h1>Extensions</h1>
+    <div class="inline"><input id="extin" placeholder="Adresse Chrome Web Store, identifiant, ou dossier d'une extension décompressée">
+    <button class="btn primary" data-do="ext_install">Installer</button></div>
+    <div class="note">Sur une fiche de <a href="https://chromewebstore.google.com">chromewebstore.google.com</a>, un bouton « Ajouter à Ferrum » apparaît dans la barre du panneau.
+    Seules les extensions Manifest V3 sont prises en charge, et WebView2 n'implémente qu'une partie des API <code>chrome.tabs</code>.</div>
+    ${D.extensions.length ? D.extensions.map((e) => `
+      <div class="ext">${e.meta.icon ? `<img src="${e.meta.icon}">` : `<div class="noicon">${icon('puzzle')}</div>`}
+        <div class="info"><div>${esc(e.name)} <span class="ds" style="display:inline">${esc(e.meta.version || '')}</span></div>
+        <div class="ds" title="${esc(e.meta.description)}">${esc(e.meta.dir ? (e.meta.description || e.id) : 'Fourni par WebView2')}</div></div>
+        <div class="acts">${e.meta.options ? `<button class="btn" data-extopt="${esc(e.id)}">Options</button>` : ''}
+        ${e.meta.dir ? `<button class="btn danger" data-extrm="${esc(e.id)}">Supprimer</button>` : ''}
+        <label class="switch"><input type="checkbox" data-exttoggle="${esc(e.id)}" ${e.enabled ? 'checked' : ''}><span></span></label></div>
+      </div>`).join('') : '<div class="empty">Aucune extension.</div>'}`,
+  css: () => `
+    <h1>CSS personnalisé</h1>
+    <div class="f col"><label>userChrome.css — interface de Ferrum<small>#sidebar, .tab, .tab.active, .folder, .fhead, .frame, .toolbar, .url, .ess, #footer · variables --accent, --bg, --surface, --radius…</small></label>
+      <textarea rows="12" id="uchrome" spellcheck="false" placeholder=".tab.active { font-weight: 600; }">${esc(D.user_chrome)}</textarea></div>
+    <div class="f col"><label>userContent.css — appliqué à tous les sites</label>
+      <textarea rows="10" id="ucontent" spellcheck="false">${esc(D.user_content)}</textarea></div>
+    <div class="btns"><button class="btn primary" data-do="css_save">Enregistrer</button></div>`,
+  data: () => `
+    <h1>Données et mémoire</h1>
+    ${sw('low_memory_hidden_tabs', 'Réduire la mémoire des onglets cachés', 'Suspendus 5 s après avoir quitté l\'écran')}
+    ${num('sleep_after_minutes', 'Décharger les onglets inactifs après (minutes)', '0 pour ne jamais décharger')}
+    <div class="btns">
+      <button class="btn" data-do="clear_history">Effacer l'historique</button>
+      <button class="btn danger" data-do="clear_data">Effacer cookies, cache et données de sites</button>
+      <button class="btn" data-do="open_profile">Ouvrir le dossier du profil</button>
+      <button class="btn danger" data-do="settings_reset_all">Tout réinitialiser</button>
+    </div>
+    <div class="note">Profil : <code>${esc(D.profile_dir)}</code></div>`,
+};
+
+function render() {
+  if (!D) return;
+  if (!S[section]) section = 'appearance';
+  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.s === section));
+  $('#main').innerHTML = S[section]();
+}
+
+$('#nav').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-s]');
+  if (!a) return;
+  section = a.dataset.s;
+  history.replaceState(null, '', '#' + section);
+  render();
+  window.scrollTo(0, 0);
+});
+window.addEventListener('hashchange', () => { section = location.hash.slice(1); render(); });
+
+$('#main').addEventListener('input', (e) => {
+  const el = e.target;
+  const path = el.dataset.bind;
+  if (path) {
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.type === 'num') v = Number(v);
+    set(path, v);
+    const val = $(`[data-val="${path}"]`);
+    if (val) val.textContent = fmtVal(v, el.dataset.unit || 'px');
+    document.querySelectorAll(`[data-bind="${path}"]`).forEach((o) => { if (o !== el) o.value = o.type === 'color' ? toHex(v) : v; });
+    if (/^theme\.(accent|bg|surface|surface_hover|text|text_muted|border|mode)$/.test(path)) cfg.theme.name = 'Personnalisé';
+    return;
+  }
+  if (el.id === 'lists') { cfg.adblock.lists = el.value.split('\n').map((s) => s.trim()).filter(Boolean); queueSave(); }
+  if (el.id === 'rules') { cfg.adblock.custom_rules = el.value; queueSave(); }
+  if (el.id === 'allow') { cfg.adblock.allowlist = el.value.split('\n').map((s) => s.trim()).filter(Boolean); queueSave(); }
+  if (el.id === 'dial') {
+    cfg.speed_dial = el.value.split('\n').map((l) => l.split('|').map((s) => s.trim())).filter((p) => p.length >= 2 && p[1]).map(([title, url]) => ({ title, url }));
+    queueSave();
+  }
+});
+$('#main').addEventListener('change', (e) => {
+  if (e.target.id === 'engine' && e.target.value) {
+    cfg.search_url = e.target.value;
+    cfg.search_name = e.target.selectedOptions[0].textContent;
+    queueSave(); render();
+  }
+  const t = e.target.dataset.exttoggle;
+  if (t) send('ext_toggle', { id: t, enabled: e.target.checked });
+});
+$('#main').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-extrm],[data-extopt],[data-upload],[data-clear]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.preset != null) {
+    const p = D.presets[Number(d.preset)];
+    for (const k of ['name', 'mode', 'accent', 'bg', 'surface', 'surface_hover', 'text', 'text_muted', 'border']) cfg.theme[k] = p[k];
+    queueSave(); render();
+  } else if (d.upload) {
+    uploadTarget = d.upload; $('#file').value = ''; $('#file').click();
+  } else if (d.clear) {
+    set(d.clear, ''); render();
+  } else if (d.do === 'css_save') {
+    send('css_set', { user_chrome: $('#uchrome').value, user_content: $('#ucontent').value });
+  } else if (d.do === 'ext_install') {
+    const v = $('#extin').value.trim();
+    if (v) { send('ext_install', { input: v }); $('#extin').value = ''; }
+  } else if (d.do === 'clear_data') {
+    if (confirm('Effacer cookies, cache et données de tous les sites ?')) send('clear_data');
+  } else if (d.do === 'settings_reset_all') {
+    if (confirm('Réinitialiser tous les paramètres ?')) send('settings_reset_all');
+  } else if (d.do) {
+    send(d.do);
+  } else if (d.addkey) {
+    recording = d.addkey; send('keys_suspend', { on: true }); render();
+  } else if (d.delkey) {
+    cfg.keybindings[d.delkey].splice(Number(d.i), 1); queueSave(); render();
+  } else if (d.addlist) {
+    cfg.adblock.lists.push(d.addlist); queueSave(); render();
+  } else if (d.extrm) {
+    if (confirm('Supprimer cette extension ?')) send('ext_remove', { id: d.extrm });
+  } else if (d.extopt) {
+    send('ext_options', { id: d.extopt });
+  }
+});
+
+// Image de fond choisie sur le disque : envoyée à Ferrum, qui la copie dans le profil.
+$('#file').addEventListener('change', () => {
+  const f = $('#file').files[0];
+  if (!f || !uploadTarget) return;
+  const reader = new FileReader();
+  reader.onload = () => send('bg_upload', { target: uploadTarget, name: f.name, data: reader.result });
+  reader.readAsDataURL(f);
+});
+
+function keyName(e) {
+  const c = e.code;
+  if (/^Key[A-Z]$/.test(c)) return /^[a-z]$/i.test(e.key) ? e.key.toUpperCase() : c.slice(3);
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^Numpad\d$/.test(c)) return 'Num' + c.slice(6);
+  if (/^F\d+$/.test(c)) return c;
+  const map = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', Comma: 'Comma', Period: 'Period', Minus: 'Minus', Equal: 'Plus',
+    Slash: 'Slash', Semicolon: 'Semicolon', Backquote: 'Backquote', BracketLeft: 'BracketLeft', BracketRight: 'BracketRight', Backslash: 'Backslash',
+    Quote: 'Quote', Tab: 'Tab', Enter: 'Enter', Space: 'Space', PageUp: 'PageUp', PageDown: 'PageDown', Home: 'Home', End: 'End', Insert: 'Insert',
+    Delete: 'Delete', Backspace: 'Backspace' };
+  return map[c] || null;
+}
+document.addEventListener('keydown', (e) => {
+  if (e.target.id === 'extin' && e.key === 'Enter') { $('[data-do="ext_install"]').click(); return; }
+  if (!recording) return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'Escape') { recording = null; send('keys_suspend', { on: false }); render(); return; }
+  if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+  const k = keyName(e);
+  if (!k) return;
+  const combo = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win', k].filter(Boolean).join('+');
+  for (const [id, list] of Object.entries(cfg.keybindings)) cfg.keybindings[id] = list.filter((x) => x.toLowerCase() !== combo.toLowerCase());
+  (cfg.keybindings[recording] ||= []).push(combo);
+  recording = null;
+  send('keys_suspend', { on: false });
+  queueSave(); render();
+}, true);
+
+send('hello');
+</script>
+</body>
+</html>
