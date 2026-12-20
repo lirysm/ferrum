@@ -94,6 +94,7 @@ const BOOKMARKS_HTML: &str = include_str!("../ui/bookmarks.html");
 const HISTORY_HTML: &str = include_str!("../ui/history.html");
 const COMMON_CSS: &str = include_str!("../ui/common.css");
 const ICON_SVG: &str = include_str!("../ui/icon.svg");
+const ICON_16_SVG: &str = include_str!("../ui/icon-16.svg");
 const ICONS_JS: &str = include_str!("../ui/icons.js");
 const I18N_JS: &str = include_str!("../ui/i18n.js");
 
@@ -136,7 +137,8 @@ fn serve(profile: &Path, _: wry::WebViewId, req: Request<Vec<u8>>) -> Response<C
         "/common.css" => ("text/css", COMMON_CSS),
         "/icons.js" => ("text/javascript", ICONS_JS),
         "/i18n.js" => ("text/javascript", I18N_JS),
-        "/icon.svg" | "/favicon.ico" => ("image/svg+xml", ICON_SVG),
+        "/icon.svg" => ("image/svg+xml", ICON_SVG),
+        "/favicon.ico" => ("image/svg+xml", ICON_16_SVG),
         _ => {
             return Response::builder()
                 .status(404)
