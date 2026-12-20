@@ -100,7 +100,7 @@ body {
 .folder { margin: 1px 0; }
 .fhead { display: flex; align-items: center; gap: 7px; height: var(--tab-h); padding: 0 4px 0 6px; border-radius: calc(var(--radius) - 1px); color: var(--text-muted); }
 .fhead:hover { background: var(--hover); color: var(--text); }
-.fhead .chev { width: 13px; height: 13px; transition: transform .12s; }
+.fhead .chev { width: 13px; height: 13px; transition: transform var(--dur-med) var(--ease-out); }
 .folder.collapsed > .fhead .chev { transform: rotate(-90deg); }
 .fhead .ficon { color: var(--fc); display: grid; place-items: center; }
 .fhead .fname { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
@@ -109,10 +109,18 @@ body {
 .fhead:hover .acts { display: flex; }
 .fhead:hover .count { display: none; }
 .fhead input { flex: 1; min-width: 0; height: 24px; padding: 0 6px; }
-.fbody { margin-left: 12px; padding-left: 4px; border-left: 1px solid color-mix(in srgb, var(--fc) 40%, transparent); }
-.folder.collapsed > .fbody { display: none; }
-.folder.collapsed.hasactive > .fbody { display: block; }
+.fbody {
+  display: grid; grid-template-rows: 1fr; margin-left: 12px; padding-left: 4px;
+  border-left: 1px solid color-mix(in srgb, var(--fc) 40%, transparent);
+  transition: grid-template-rows var(--dur-med) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  opacity: 1;
+}
+.fbody > .fbody-inner { overflow: hidden; min-height: 0; }
+.folder.collapsed > .fbody { grid-template-rows: 0fr; opacity: 0; }
+.folder.collapsed.hasactive > .fbody { grid-template-rows: 1fr; opacity: 1; }
 .folder.collapsed.hasactive > .fbody > .fbody-inner > .tab:not(.inpane), .folder.collapsed.hasactive > .fbody > .fbody-inner > .folder:not(.hasactive) { display: none; }
+.folder.opening > .fbody { animation: folderOpen var(--dur-med) var(--ease-out); }
+@keyframes folderOpen { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 
 .fic { width: 36px; height: 30px; display: grid; place-items: center; border-radius: calc(var(--radius) - 1px); color: var(--fc); margin-top: 4px; }
 .fic:hover { background: var(--hover); }
@@ -135,12 +143,45 @@ body.dragging #pinzone.show { display: grid; }
 .shield { display: inline-flex; align-items: center; gap: 2px; width: auto; padding: 0 6px; }
 .shield.off { color: color-mix(in srgb, var(--text-muted) 70%, transparent); }
 
+/* Animations (respectent prefers-reduced-motion via common.css) */
+body:not(.resizing) #sidebar {
+  transition: width var(--dur-med) var(--ease-out), left var(--dur-med) var(--ease-out), opacity var(--dur-fast) var(--ease-out), transform var(--dur-med) var(--ease-out);
+}
+#sidebar.entering { animation: sidebarSlideIn var(--dur-med) var(--ease-out); }
+@keyframes sidebarSlideIn { from { opacity: .4; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+#sidebar.right.entering { animation-name: sidebarSlideInRight; }
+@keyframes sidebarSlideInRight { from { opacity: .4; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+#sidebar.top.entering { animation-name: sidebarSlideInTop; }
+@keyframes sidebarSlideInTop { from { opacity: .4; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+
+body:not(.resizing) .frame {
+  transition: left var(--dur-med) var(--ease-out), top var(--dur-med) var(--ease-out), width var(--dur-med) var(--ease-out), height var(--dur-med) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+body.resizing #sidebar, body.resizing .frame { transition: none !important; }
+
+.ib, .tab, .ess, .fhead, .xc, .bmi {
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.tab.entering { animation: tabEnter 180ms var(--ease-out); }
+@keyframes tabEnter { from { opacity: 0; transform: translateX(-8px) scale(.98); } to { opacity: 1; transform: translateX(0) scale(1); } }
+#sidebar.icons .tab.entering, #sidebar.top .tab.entering { animation-name: tabEnterScale; }
+@keyframes tabEnterScale { from { opacity: 0; transform: scale(.88); } to { opacity: 1; transform: scale(1); } }
+.tab.closing {
+  opacity: 0 !important; transform: translateX(-10px) scale(.96) !important;
+  height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; overflow: hidden !important; pointer-events: none;
+  transition: opacity 155ms var(--ease-in-out), transform 155ms var(--ease-in-out), height 155ms var(--ease-in-out), margin 155ms var(--ease-in-out) !important;
+}
+#sidebar.top .tab.closing { transform: translateY(-6px) scale(.92) !important; width: 0 !important; min-width: 0 !important; padding: 0 !important; height: 32px !important; }
+.sgroup.entering { animation: sgroupIn 180ms var(--ease-out); }
+@keyframes sgroupIn { from { opacity: .3; transform: scale(.97); } to { opacity: 1; transform: scale(1); } }
+
 #toast {
   position: absolute; z-index: 20; padding: 7px 10px; border-radius: calc(var(--radius) - 1px); background: var(--surface);
-  border: 1px solid var(--border); color: var(--text); font-size: 12px; opacity: 0; transition: opacity .15s; pointer-events: none;
+  border: 1px solid var(--border); color: var(--text); font-size: 12px; opacity: 0; transform: translateY(6px);
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); pointer-events: none;
   max-width: 320px;
 }
-#toast.show { opacity: 1; }
+#toast.show { opacity: 1; transform: translateY(0); }
 
 /* ---------------- Cadres des panneaux (derrière les pages) ---------------- */
 #panes { position: absolute; inset: 0; pointer-events: none; }
@@ -239,8 +280,9 @@ body.maximized .edge { display: none; }
 #sidebar.top.icons .tab { flex: none; width: 34px; min-width: 0; }
 #sidebar.top .folder { display: flex; align-items: center; margin: 0; flex: none; }
 #sidebar.top .fhead { height: 32px; max-width: 170px; }
-#sidebar.top .fbody { margin: 0; padding: 0 0 0 2px; border-left: 0; }
-#sidebar.top .fbody-inner { display: flex; gap: 2px; align-items: center; }
+#sidebar.top .fbody { display: flex; margin: 0; padding: 0 0 0 2px; border-left: 0; }
+#sidebar.top .folder.collapsed > .fbody { display: none; }
+#sidebar.top .fbody-inner { display: flex; gap: 2px; align-items: center; overflow: visible; }
 #sidebar.top .fbody-inner > .tab { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--fc) 70%, transparent); }
 #sidebar.top .sep { width: 1px; height: 20px; margin: 0 4px; }
 #sidebar.top .sgroup { display: flex; align-items: center; gap: 2px; margin: 0; padding: 2px; flex: none; }
@@ -336,6 +378,17 @@ let pendingRender = false;
 let peekTimer = null;
 let pointerIsDown = false;
 let resizingSidebar = false;
+let knownTabs = new Set();
+let firstRenderDone = false;
+let prevSidebarMode = null;
+let prevSplitCount = 0;
+let prevFolderCollapsed = new Map();
+const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function animatedCloseTab(id, el) {
+  if (!el || reducedMotion()) return send('close_tab', { id });
+  el.classList.add('closing');
+  setTimeout(() => send('close_tab', { id }), 155);
+}
 
 // Ne remplace le contenu que s'il a changé : évite de recréer les éléments sous la souris.
 function setHTML(el, html) {
@@ -416,7 +469,9 @@ function drawSidebar() {
   const top = pos === 'top';
   const right = pos === 'right';
   const mode = S.sidebar.mode;
-  sb.className = `${mode === 'hidden' ? 'hidden' : mode} ${top ? 'top' : right ? 'right' : ''} ${S.sidebar.style === 'card' ? 'card' : ''} ts-${S.sidebar.tab_style}`;
+  const sbEntering = prevSidebarMode === 'hidden' && mode !== 'hidden';
+  prevSidebarMode = mode;
+  sb.className = `${mode === 'hidden' ? 'hidden' : mode} ${top ? 'top' : right ? 'right' : ''} ${S.sidebar.style === 'card' ? 'card' : ''} ts-${S.sidebar.tab_style}${sbEntering ? ' entering' : ''}`;
   Object.assign(sb.style, top
     ? { left: '0px', top: '0px', width: r.w + 'px', height: r.h + 'px', bottom: 'auto' }
     : { left: r.x + 'px', top: '0px', width: r.w + 'px', height: '', bottom: '0px' });
@@ -430,9 +485,20 @@ function drawSidebar() {
   const icons = mode === 'icons';
   const active = activeTabId();
   const split = S.panes.length > 1;
+  const sgEntering = split && prevSplitCount <= 1 && firstRenderDone;
+  prevSplitCount = S.panes.length;
   // Onglets affichés en vue fractionnée : ils forment automatiquement un groupe.
   const groupIds = split ? S.panes.map((p) => p.tab) : [];
   let groupDone = false;
+  const newTabs = new Set();
+  for (const t of S.tabs) if (firstRenderDone && !knownTabs.has(t.id)) newTabs.add(t.id);
+  knownTabs = new Set(S.tabs.map((t) => t.id));
+  const openedFolders = new Set();
+  for (const f of S.folders) {
+    if (firstRenderDone && prevFolderCollapsed.get(f.id) === true && !f.collapsed) openedFolders.add(f.id);
+    prevFolderCollapsed.set(f.id, !!f.collapsed);
+  }
+  firstRenderDone = true;
 
   setHTML($('#top'), top
     ? `<button class="ib" data-act="toggle_sidebar" title="${icons ? 'Afficher les titres' : 'Icônes seulement'}">${icon('side')}</button>`
@@ -458,18 +524,21 @@ function drawSidebar() {
   const closeBtn = (t) => icons
     ? `<button class="xc" data-close="${t.id}" title="Fermer l'onglet">${icon('x')}</button>`
     : `<button class="ib x" data-close="${t.id}" title="Fermer l'onglet">${icon('x')}</button>`;
-  const plainTab = (t, fc) => icons
-    ? `<div class="tab ${t.id === active ? 'active' : ''} ${t.pane != null ? 'inpane' : ''} ${t.loaded ? '' : 'sleeping'} ${fc ? 'infolder' : ''}" data-tab="${t.id}" title="${esc(t.title)}" ${fc ? `style="--fc:${esc(fc)}"` : ''}>
-        ${t.loading ? '<span class="spin"></span>' : favicon(t)}${closeBtn(t)}</div>`
-    : `<div class="tab ${t.id === active ? 'active' : ''} ${t.pane != null ? 'inpane' : ''} ${t.loaded ? '' : 'sleeping'}" data-tab="${t.id}" title="${esc(t.title)}&#10;${esc(t.url)}">
-        ${t.loading ? '<span class="spin"></span>' : favicon(t)}
-        <span class="title">${esc(t.title)}</span>
-        ${t.audible || t.muted ? `<span class="audio" data-mute="${t.id}">${icon(t.muted ? 'mute' : 'vol')}</span>` : ''}
-        ${closeBtn(t)}</div>`;
+  const plainTab = (t, fc) => {
+    const enterCls = newTabs.has(t.id) ? ' entering' : '';
+    return icons
+      ? `<div class="tab ${t.id === active ? 'active' : ''} ${t.pane != null ? 'inpane' : ''} ${t.loaded ? '' : 'sleeping'} ${fc ? 'infolder' : ''}${enterCls}" data-tab="${t.id}" title="${esc(t.title)}" ${fc ? `style="--fc:${esc(fc)}"` : ''}>
+          ${t.loading ? '<span class="spin"></span>' : favicon(t)}${closeBtn(t)}</div>`
+      : `<div class="tab ${t.id === active ? 'active' : ''} ${t.pane != null ? 'inpane' : ''} ${t.loaded ? '' : 'sleeping'}${enterCls}" data-tab="${t.id}" title="${esc(t.title)}&#10;${esc(t.url)}">
+          ${t.loading ? '<span class="spin"></span>' : favicon(t)}
+          <span class="title">${esc(t.title)}</span>
+          ${t.audible || t.muted ? `<span class="audio" data-mute="${t.id}">${icon(t.muted ? 'mute' : 'vol')}</span>` : ''}
+          ${closeBtn(t)}</div>`;
+  };
   const groupBlock = () => {
     const tabs = groupIds.map((id) => S.tabs.find((t) => t.id === id)).filter(Boolean);
     const layoutIcon = { cols: 'cols', rows: 'rows', grid: 'grid', main: 'main' }[S.layout] || 'cols';
-    return `<div class="sgroup" title="Vue fractionnée">
+    return `<div class="sgroup${sgEntering ? ' entering' : ''}" title="Vue fractionnée">
       ${icons ? '' : `<div class="sghead"><span class="ficon">${icon(layoutIcon)}</span><span class="fname">Vue fractionnée</span>
         <button class="ib" style="width:22px;height:22px" data-act="split_unsplit" title="Séparer">${icon('x')}</button></div>`}
       ${tabs.map((t) => plainTab(t)).join('')}</div>`;
@@ -495,7 +564,7 @@ function drawSidebar() {
          <span class="acts"><button class="ib" style="width:22px;height:22px" data-fnew="${f.id}" title="Nouvel onglet ici">${icon('plus')}</button>
          <button class="ib" style="width:22px;height:22px" data-fmenu="${f.id}" title="Options">${icon('dots')}</button></span>`;
     return `
-    <div class="folder ${f.collapsed ? 'collapsed' : ''} ${hasActive(f.id) ? 'hasactive' : ''}" data-folder="${f.id}" style="--fc:${esc(fc)}">
+    <div class="folder ${f.collapsed ? 'collapsed' : ''} ${hasActive(f.id) ? 'hasactive' : ''}${openedFolders.has(f.id) ? ' opening' : ''}" data-folder="${f.id}" style="--fc:${esc(fc)}">
       <div class="fhead" data-fhead="${f.id}">${icon('chev', 'chev')}<span class="ficon">${icon(f.icon || 'folder')}</span>${head}</div>
       <div class="fbody"><div class="fbody-inner">${S.folders.filter((c) => c.parent === f.id).map(folderBlock).join('')}${tabsIn(f.id).map((t) => tabRow(t)).join('')}</div></div>
     </div>`;
@@ -721,7 +790,11 @@ document.addEventListener('click', (e) => {
   const t = e.target;
   let el;
   if ((el = t.closest('[data-win]'))) return send('win_' + el.dataset.win);
-  if ((el = t.closest('[data-close]'))) { e.stopPropagation(); return send('close_tab', { id: Number(el.dataset.close) }); }
+  if ((el = t.closest('[data-close]'))) {
+    e.stopPropagation();
+    const id = Number(el.dataset.close);
+    return animatedCloseTab(id, el.closest('.tab'));
+  }
   if ((el = t.closest('[data-mute]'))) return send('mute', { id: Number(el.dataset.mute) });
   if ((el = t.closest('[data-fnew]'))) return send('folder_new_tab', { id: Number(el.dataset.fnew) });
   if ((el = t.closest('[data-fmenu]'))) { const r = el.getBoundingClientRect(); return folderMenu(Number(el.dataset.fmenu), r.left, r.bottom + 2); }
@@ -730,7 +803,16 @@ document.addEventListener('click', (e) => {
     return e.ctrlKey || e.shiftKey ? send('split_tab', { id }) : send('select_tab', { id });
   }
   if (t.closest('#rename')) return;
-  if ((el = t.closest('[data-fhead]'))) return send('toggle_folder', { id: Number(el.dataset.fhead) });
+  if ((el = t.closest('[data-fhead]'))) {
+    const fid = Number(el.dataset.fhead);
+    const fEl = el.closest('.folder');
+    if (fEl && !fEl.classList.contains('collapsed') && !reducedMotion() && S.sidebar.position !== 'top') {
+      fEl.classList.add('collapsed');
+      setTimeout(() => send('toggle_folder', { id: fid }), 185);
+      return;
+    }
+    return send('toggle_folder', { id: fid });
+  }
   if ((el = t.closest('[data-ext]'))) { const r = el.getBoundingClientRect(); return send('ext_popup', { id: el.dataset.ext, x: r.left, above: r.top - 4, below: r.bottom + 4 }); }
   if ((el = t.closest('[data-extmenu]'))) { const r = el.getBoundingClientRect(); return extMenu(r.left, r.top); }
   if ((el = t.closest('[data-profilemenu]'))) {
@@ -773,7 +855,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('auxclick', (e) => {
   if (e.button !== 1) return;
   const tab = e.target.closest('[data-tab]');
-  if (tab) send('close_tab', { id: Number(tab.dataset.tab) });
+  if (tab) animatedCloseTab(Number(tab.dataset.tab), tab);
 });
 
 document.addEventListener('dblclick', (e) => {

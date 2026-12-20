@@ -10,6 +10,11 @@ html, body { overflow: hidden; background: var(--surface); user-select: none; }
 body { border: 1px solid var(--border); height: 100vh; }
 .view { display: none; height: 100%; }
 .view.on { display: flex; flex-direction: column; }
+.view.on.anim-in { animation: popIn var(--dur-fast) var(--ease-out); }
+.view.on.anim-in.from-below { animation-name: popInUp; }
+@keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes popInUp { from { opacity: 0; transform: translateY(6px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.item, .mi, .prow { transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 
 /* Barre d'adresse */
 #bar { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 50px; border-bottom: 1px solid var(--border); flex: none; }
@@ -121,7 +126,18 @@ let items = [];
 let sel = 0;
 let menuItems = [];
 
-function show(id) { document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === id)); }
+function show(id) {
+  document.querySelectorAll('.view').forEach((v) => {
+    v.classList.remove('anim-in', 'from-below');
+    const on = v.id === id;
+    v.classList.toggle('on', on);
+    if (on) {
+      void v.offsetWidth;
+      v.classList.add('anim-in');
+      if (P && (P.mode === 'menu' || P.mode === 'adblock' || P.mode === 'profiles')) v.classList.add('from-below');
+    }
+  });
+}
 function reportSize(el) { requestAnimationFrame(() => send('size', { h: Math.ceil(el.scrollHeight) + 2 })); }
 
 window.palette = {

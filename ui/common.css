@@ -15,6 +15,24 @@
   --accent-weak: color-mix(in srgb, var(--accent) 16%, transparent);
   --hover: color-mix(in srgb, var(--text) 6%, transparent);
   --press: color-mix(in srgb, var(--text) 10%, transparent);
+  --dur-fast: 150ms;
+  --dur-med: 200ms;
+  --dur-slow: 240ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-med: 0ms;
+    --dur-slow: 0ms;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -43,6 +61,7 @@ kbd {
 .btn {
   height: 30px; padding: 0 12px; border-radius: calc(var(--radius) - 1px); border: 1px solid var(--border);
   background: var(--surface); display: inline-flex; align-items: center; gap: 6px;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { background: var(--press); }
@@ -54,6 +73,7 @@ kbd {
 input[type=text], input[type=url], input[type=number], input:not([type]), select, textarea {
   background: color-mix(in srgb, var(--bg) 70%, var(--surface)); border: 1px solid var(--border);
   border-radius: calc(var(--radius) - 1px); padding: 0 9px; height: 30px; outline: none;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 textarea { height: auto; padding: 8px 9px; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; resize: vertical; width: 100%; }
 input:focus, select:focus, textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); }
@@ -63,7 +83,7 @@ input[type=checkbox] { accent-color: var(--accent); }
 
 .switch { position: relative; width: 32px; height: 18px; flex: none; display: inline-block; }
 .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; }
-.switch span { position: absolute; inset: 0; border-radius: 18px; background: var(--border); transition: background .15s; }
-.switch span::before { content: ""; position: absolute; width: 12px; height: 12px; left: 3px; top: 3px; border-radius: 50%; background: var(--text-muted); transition: transform .15s, background .15s; }
+.switch span { position: absolute; inset: 0; border-radius: 18px; background: var(--border); transition: background var(--dur-fast) var(--ease-out); }
+.switch span::before { content: ""; position: absolute; width: 12px; height: 12px; left: 3px; top: 3px; border-radius: 50%; background: var(--text-muted); transition: transform var(--dur-med) var(--ease-out), background var(--dur-fast) var(--ease-out); }
 .switch input:checked + span { background: var(--accent); }
 .switch input:checked + span::before { transform: translateX(14px); background: var(--bg); }

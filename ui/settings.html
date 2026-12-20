@@ -65,8 +65,74 @@ input[type=color] { width: 28px; height: 28px; border: 1px solid var(--border); 
 .report { white-space: pre; font: 11px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--text-muted); max-height: 200px; overflow: auto; padding: 8px 0; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0; }
 .empty { color: var(--text-muted); padding: 14px 0; }
-#saved { position: fixed; z-index: 5; bottom: 16px; right: 20px; background: var(--surface); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-#saved.show { opacity: 1; }
+#saved { position: fixed; z-index: 5; bottom: 16px; right: 20px; background: var(--surface); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transform: translateY(6px); transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out); pointer-events: none; }
+#saved.show { opacity: 1; transform: translateY(0); }
+main.fade { animation: sectIn 180ms var(--ease-out); }
+@keyframes sectIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Cartes d'aperçu visuel & comparaison Avant/Après */
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 18px; }
+.cmp-card { display: flex; flex-direction: column; gap: 6px; }
+.cmp-card .clabel { font-size: 11.5px; color: var(--text-muted); font-weight: 600; display: flex; justify-content: space-between; }
+.mini-win {
+  height: 118px; border: 1px solid var(--mw-border, #2a2a2a); border-radius: 9px; overflow: hidden;
+  background: var(--mw-bg, #141414); display: flex; padding: var(--mw-gap, 5px); gap: var(--mw-gap, 5px);
+  box-shadow: 0 4px 16px rgba(0,0,0,.18);
+}
+.mini-win.pos-right { flex-direction: row-reverse; }
+.mini-win.pos-top { flex-direction: column; }
+.mini-win .ms {
+  width: 68px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 5px;
+  border-radius: calc(var(--mw-rad, 7px) * .8); background: transparent;
+}
+.mini-win.sb-card .ms { background: var(--mw-surf, #1d1d1d); border: 1px solid var(--mw-border, #2a2a2a); }
+.mini-win.pos-top .ms { width: auto; height: 22px; flex-direction: row; align-items: center; padding: 2px 5px; }
+.mini-win.mode-icons .ms { width: 24px; align-items: center; }
+.mini-win.mode-hidden .ms { display: none; }
+.mini-win .mt { height: 11px; border-radius: calc(var(--mw-rad, 7px) * .5); background: color-mix(in srgb, var(--mw-text, #e4e4e4) 10%, transparent); }
+.mini-win.pos-top .mt { width: 42px; height: 14px; }
+.mini-win.mode-icons .mt { width: 14px; height: 14px; }
+.mini-win .mt.act { background: var(--mw-hover, #262626); }
+.mini-win.ts-bar .mt.act { box-shadow: inset 2px 0 0 var(--mw-acc, #7ea6e0); }
+.mini-win.ts-outline .mt.act { box-shadow: inset 0 0 0 1px var(--mw-acc, #7ea6e0); background: transparent; }
+.mini-win .mp {
+  flex: 1; background: var(--mw-surf, #1d1d1d); border: var(--mw-pb, 1px) solid var(--mw-border, #2a2a2a);
+  border-radius: var(--mw-rad, 7px); display: flex; flex-direction: column; overflow: hidden;
+}
+.mini-win .mbar { height: 16px; border-bottom: 1px solid var(--mw-border, #2a2a2a); display: flex; align-items: center; gap: 3px; padding: 0 6px; }
+.mini-win .mdot { width: 5px; height: 5px; border-radius: 50%; background: var(--mw-acc, #7ea6e0); }
+.mini-win .murl { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--mw-text, #e4e4e4) 14%, transparent); }
+.mini-win .mbody { flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.mini-win .mln { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--mw-text, #e4e4e4) 12%, transparent); }
+.mini-win .mln.short { width: 58%; background: color-mix(in srgb, var(--mw-acc, #7ea6e0) 45%, transparent); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; padding: 8px 0 14px; border-bottom: 1px solid var(--border); }
+.pcard {
+  display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 9px;
+  border-radius: var(--radius); border: 1px solid var(--border); background: transparent; text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.pcard:hover { background: var(--hover); }
+.pcard.on { border-color: var(--accent); background: var(--accent-weak); }
+.pcard strong { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.pcard small { font-size: 11px; color: var(--text-muted); line-height: 1.35; }
+.schem {
+  height: 54px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg);
+  display: flex; padding: 4px; gap: 4px; overflow: hidden;
+}
+.schem.col { flex-direction: column; }
+.schem.r { flex-direction: row-reverse; }
+.schem .s-sb { width: 22px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 42%, var(--surface)); flex: none; }
+.schem .s-sb.ic { width: 10px; }
+.schem .s-sb.top { width: auto; height: 10px; }
+.schem .s-main { flex: 1; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; padding: 4px; }
+.schem .s-row { height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--text) 14%, transparent); }
+.schem .s-row.act { background: var(--accent); }
+.schem.grid2 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; }
+.schem .s-box { flex: 1; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); }
+.schem .s-box.hi { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.schem .s-stack { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.fdesc { font-size: 12px; color: var(--text-muted); margin: 4px 0 6px; line-height: 1.45; }
 code { font: 12px "Cascadia Mono", Consolas, monospace; }
 /* Page étroite (panneau scindé) : le menu passe en haut, sur une ligne défilante. */
 @media (max-width: 760px) {
@@ -193,71 +259,196 @@ const EXTRA_LISTS = [
   ['Anti-anti-adblock', 'https://easylist-downloads.adblockplus.org/antiadblockfilters.txt'],
 ];
 
+function miniWin(theme, opts = {}) {
+  const cls = [
+    'mini-win',
+    `pos-${opts.pos || cfg.theme.sidebar_position || 'left'}`,
+    `mode-${opts.mode || cfg.sidebar_mode || 'full'}`,
+    `sb-${opts.sbStyle || cfg.theme.sidebar_style || 'flat'}`,
+    `ts-${opts.tabStyle || cfg.theme.tab_style || 'fill'}`,
+  ].join(' ');
+  const st = `--mw-bg:${esc(theme.bg)};--mw-surf:${esc(theme.surface)};--mw-hover:${esc(theme.surface_hover)};--mw-text:${esc(theme.text)};--mw-border:${esc(theme.border)};--mw-acc:${esc(theme.accent)};--mw-rad:${theme.radius}px;--mw-gap:${Math.min(10, Math.max(2, theme.gap * .6))}px;--mw-pb:${theme.pane_border}px`;
+  return `<div class="${cls}" style="${st}">
+    <div class="ms"><div class="mt act"></div><div class="mt"></div><div class="mt"></div></div>
+    <div class="mp"><div class="mbar"><span class="mdot"></span><span class="murl"></span></div><div class="mbody"><div class="mln short"></div><div class="mln"></div><div class="mln" style="width:76%"></div></div></div>
+  </div>`;
+}
+function curDensity() {
+  if (cfg.theme.tab_height <= 27 && cfg.theme.toolbar_height <= 32) return 'compact';
+  if (cfg.theme.tab_height >= 37 && cfg.theme.toolbar_height >= 40) return 'comfortable';
+  return 'normal';
+}
+const DENSITY_PRESETS = {
+  compact: { tab_height: 26, toolbar_height: 30, gap: 4 },
+  normal: { tab_height: 32, toolbar_height: 36, gap: 6 },
+  comfortable: { tab_height: 38, toolbar_height: 42, gap: 10 },
+};
+
 // ----- sections -----
 const S = {
-  appearance: () => `
+  appearance: () => {
+    const def = D.presets[0] || cfg.theme;
+    return `
     <h1>Apparence</h1>
-    <h2>Thème</h2>
+    <p class="fdesc">Personnalisez les couleurs, les contrastes et la silhouette générale de Ferrum. L'aperçu ci-dessous compare l'apparence d'origine et vos réglages actuels en direct.</p>
+    <div class="compare">
+      <div class="cmp-card"><div class="clabel"><span>Avant (thème d'origine)</span><span>${esc(def.name)}</span></div>${miniWin(def, { pos: 'left', mode: 'full', sbStyle: 'flat', tabStyle: 'fill' })}</div>
+      <div class="cmp-card"><div class="clabel"><span>Après (votre aperçu actuel)</span><span>${esc(cfg.theme.name)}</span></div><div id="live-preview">${miniWin(cfg.theme)}</div></div>
+    </div>
+    <h2>Thèmes prêts à l'emploi</h2>
+    <p class="fdesc">Choisissez une palette complète en un clic. Vous pouvez ensuite affiner chaque couleur individuellement.</p>
     <div class="presets">${D.presets.map((p, i) => `
       <button class="preset ${p.name === cfg.theme.name ? 'on' : ''}" data-preset="${i}"><i style="background:${esc(p.bg)}"><b style="background:${esc(p.accent)}"></b></i>${esc(p.name)}</button>`).join('')}</div>
-    <h2>Couleurs</h2>
-    <div class="colors">${color('theme.accent', 'Accent')}${color('theme.bg', 'Fond')}${color('theme.surface', 'Surfaces')}${color('theme.surface_hover', 'Surfaces actives')}
-      ${color('theme.text', 'Texte')}${color('theme.text_muted', 'Texte secondaire')}${color('theme.border', 'Bordures')}</div>
-    ${select('theme.mode', 'Mode', [['dark', 'Sombre'], ['light', 'Clair']], 'Transmis aux sites (prefers-color-scheme)')}
-    <h2>Fonds</h2>
-    ${image('theme.bg_image', "Fond de l'interface", 'ui', 'Derrière la barre latérale et autour des panneaux')}
-    ${image('settings_background', 'Fond des paramètres', 'settings')}
-    ${range('settings_dim', 'Assombrir le fond des paramètres', 0, 0.9, 0.05, '%')}
-    <h2>Formes et texte</h2>
-    ${range('theme.radius', 'Arrondi', 0, 16)}
-    ${range('theme.gap', 'Espacement', 0, 20)}
-    ${range('theme.pane_border', 'Bordure des panneaux', 0, 3)}
-    ${range('theme.font_size', 'Taille du texte', 11, 16)}
-    ${text('theme.font_family', 'Police', '', 'Segoe UI, system-ui')}`,
-  layout: () => `
-    <h1>Barre latérale et panneaux</h1>
-    <h2>Barre latérale</h2>
-    ${select('sidebar_mode', 'Affichage', [['full', 'Complète'], ['icons', 'Icônes seulement'], ['hidden', 'Masquée']], 'Ctrl+B pour passer de l\'un à l\'autre ; masquée, elle réapparaît au survol du bord')}
-    ${select('theme.sidebar_position', 'Position', [['left', 'Gauche'], ['right', 'Droite'], ['top', 'En haut (horizontale)']])}
-    ${range('theme.sidebar_width', 'Largeur', 180, 520)}
-    ${select('theme.sidebar_style', 'Fond', [['flat', 'Fondu dans la fenêtre'], ['card', 'Panneau séparé']])}
-    ${select('theme.tab_style', 'Onglet actif', [['fill', 'Fond'], ['bar', 'Trait d\'accent'], ['outline', 'Contour']])}
-    ${range('theme.tab_height', 'Hauteur des onglets', 24, 44)}
-    <h2>Panneaux</h2>
-    ${select('split_layout', 'Disposition à plusieurs panneaux', [['cols', 'Colonnes'], ['rows', 'Lignes'], ['grid', 'Grille'], ['main', 'Principal et pile']], 'Ctrl+clic sur un onglet pour l\'ouvrir à côté')}
-    ${sw('compact', 'Mode compact', 'Remplace les barres d\'outils des panneaux par une seule bande de titre')}
-    ${sw('show_bookmarks_bar', 'Afficher la barre de favoris', 'Barre horizontale rapide au-dessus des pages (Ctrl+Alt+F)')}
-    ${range('theme.toolbar_height', 'Hauteur des barres d\'outils', 28, 48)}
-    ${select('devtools_dock', 'Position des outils de développement', [['bottom', 'Ancrés en bas'], ['right', 'Ancrés à droite']], 'Ctrl+Maj+I ou F12')}`,
+    <h2>Couleurs personnalisées</h2>
+    <div class="colors">${color('theme.accent', 'Couleur d\'accent')}${color('theme.bg', 'Arrière-plan principal')}${color('theme.surface', 'Surface des panneaux')}${color('theme.surface_hover', 'Élément survolé ou actif')}
+      ${color('theme.text', 'Texte principal')}${color('theme.text_muted', 'Texte secondaire')}${color('theme.border', 'Contour des séparations')}</div>
+    ${select('theme.mode', 'Ambiance lumineuse', [['dark', 'Sombre'], ['light', 'Clair']], 'Indique également aux sites web si vous préférez un affichage sombre ou clair.')}
+    <h2>Images d'arrière-plan</h2>
+    ${image('theme.bg_image', 'Fond autour des pages', 'ui', 'Image ou dégradé visible derrière la barre d\'onglets et dans les marges.')}
+    ${image('settings_background', 'Fond de cette page', 'settings', 'Image décorative affichée derrière les paramètres de Ferrum.')}
+    ${range('settings_dim', 'Voile d\'assombrissement', 0, 0.9, 0.05, '%', 'Assombrit l\'image des paramètres pour garder les textes bien lisibles.')}
+    <h2>Formes et lisibilité</h2>
+    ${range('theme.radius', 'Arrondi des coins', 0, 16, 1, 'px', 'Contrôle la douceur des coins des onglets, boutons et cadres de page.')}
+    ${range('theme.gap', 'Espace entre les panneaux', 0, 20, 1, 'px', 'Marge visible entre la barre d\'onglets et les pages ouvertes.')}
+    ${range('theme.pane_border', 'Épaisseur des bordures', 0, 3, 1, 'px', 'Largeur du filet entourant chaque page (0 pour un aspect sans cadre).')}
+    ${range('theme.font_size', 'Taille du texte de l\'interface', 11, 16, 1, 'px', 'Ajuste la taille des titres d\'onglets, menus et boutons.')}
+    ${text('theme.font_family', 'Police de caractères', 'Liste de polices système séparées par des virgules.', 'Segoe UI, system-ui')}`;
+  },
+  layout: () => {
+    const den = curDensity();
+    return `
+    <h1>Barre d'onglets et disposition</h1>
+    <h2>Position de la barre d'onglets</h2>
+    <p class="fdesc">Choisissez où ranger vos onglets et dossiers : verticalement sur un côté (style Zen) ou horizontalement en haut (style classique).</p>
+    <div class="cards">
+      <button class="pcard ${cfg.theme.sidebar_position === 'left' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="left">
+        <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
+        <strong>À gauche</strong><small>Onglets verticaux faciles à lire même en grand nombre.</small>
+      </button>
+      <button class="pcard ${cfg.theme.sidebar_position === 'right' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="right">
+        <div class="schem r"><div class="s-sb"></div><div class="s-main"></div></div>
+        <strong>À droite</strong><small>Libère le bord gauche et rapproche la barre de la main droite.</small>
+      </button>
+      <button class="pcard ${cfg.theme.sidebar_position === 'top' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="top">
+        <div class="schem col"><div class="s-sb top"></div><div class="s-main"></div></div>
+        <strong>En haut</strong><small>Barre horizontale classique sur toute la largeur de l'écran.</small>
+      </button>
+    </div>
+    <h2>Affichage de la barre d'onglets</h2>
+    <div class="cards">
+      <button class="pcard ${cfg.sidebar_mode === 'full' ? 'on' : ''}" data-setval="sidebar_mode" data-val="full">
+        <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
+        <strong>Complète</strong><small>Affiche les icônes, les titres et les dossiers complets.</small>
+      </button>
+      <button class="pcard ${cfg.sidebar_mode === 'icons' ? 'on' : ''}" data-setval="sidebar_mode" data-val="icons">
+        <div class="schem"><div class="s-sb ic"></div><div class="s-main"></div></div>
+        <strong>Icônes seules</strong><small>Gagne de la place en affichant uniquement les icônes (croix au survol).</small>
+      </button>
+      <button class="pcard ${cfg.sidebar_mode === 'hidden' ? 'on' : ''}" data-setval="sidebar_mode" data-val="hidden">
+        <div class="schem"><div class="s-main"></div></div>
+        <strong>Masquée</strong><small>Plein espace pour la page ; survoler le bord fait réapparaître la barre.</small>
+      </button>
+    </div>
+    <h2>Densité de l'interface</h2>
+    <div class="cards">
+      <button class="pcard ${den === 'compact' ? 'on' : ''}" data-density="compact">
+        <div class="schem"><div class="s-main" style="gap:2px"><div class="s-row" style="height:4px"></div><div class="s-row act" style="height:4px"></div><div class="s-row" style="height:4px"></div><div class="s-row" style="height:4px"></div></div></div>
+        <strong>Compacte</strong><small>Affiche davantage d'onglets à l'écran avec moins de marges.</small>
+      </button>
+      <button class="pcard ${den === 'normal' ? 'on' : ''}" data-density="normal">
+        <div class="schem"><div class="s-main" style="gap:4px"><div class="s-row" style="height:6px"></div><div class="s-row act" style="height:6px"></div><div class="s-row" style="height:6px"></div></div></div>
+        <strong>Normale</strong><small>Équilibre recommandé entre confort visuel et densité.</small>
+      </button>
+      <button class="pcard ${den === 'comfortable' ? 'on' : ''}" data-density="comfortable">
+        <div class="schem"><div class="s-main" style="gap:6px"><div class="s-row" style="height:9px"></div><div class="s-row act" style="height:9px"></div></div></div>
+        <strong>Confortable</strong><small>Boutons et onglets plus grands, idéals sur grand écran.</small>
+      </button>
+    </div>
+    <h2>Style de l'onglet sélectionné</h2>
+    <div class="cards">
+      <button class="pcard ${cfg.theme.tab_style === 'fill' ? 'on' : ''}" data-setval="theme.tab_style" data-val="fill">
+        <div class="schem"><div class="s-main"><div class="s-row act" style="height:12px"></div><div class="s-row" style="height:10px"></div></div></div>
+        <strong>Fond plein</strong><small>Met l'onglet actif en avant par une teinte de fond nette.</small>
+      </button>
+      <button class="pcard ${cfg.theme.tab_style === 'bar' ? 'on' : ''}" data-setval="theme.tab_style" data-val="bar">
+        <div class="schem"><div class="s-main"><div class="s-row" style="height:12px;border-left:3px solid var(--accent)"></div><div class="s-row" style="height:10px"></div></div></div>
+        <strong>Trait latéral</strong><small>Un repère discret de la couleur d'accent souligne la sélection.</small>
+      </button>
+      <button class="pcard ${cfg.theme.tab_style === 'outline' ? 'on' : ''}" data-setval="theme.tab_style" data-val="outline">
+        <div class="schem"><div class="s-main"><div class="s-row" style="height:12px;background:transparent;border:1px solid var(--accent)"></div><div class="s-row" style="height:10px"></div></div></div>
+        <strong>Contour</strong><small>Encadre l'onglet sélectionné sans alourdir le fond.</small>
+      </button>
+    </div>
+    <h2>Affinement de la barre</h2>
+    ${range('theme.sidebar_width', 'Largeur de la barre verticale', 180, 520, 1, 'px', 'Largeur lorsqu\'elle est en mode complet (aussi réglable à la souris).')}
+    ${select('theme.sidebar_style', 'Habillage de la barre', [['flat', 'Fondu dans la fenêtre'], ['card', 'Carte séparée']], 'Choisissez si la barre partage le fond de la fenêtre ou forme un panneau encadré.')}
+    ${range('theme.tab_height', 'Hauteur de chaque onglet', 24, 44, 1, 'px', 'Espace vertical attribué à chaque ligne d\'onglet.')}
+    <h2>Vue fractionnée (plusieurs pages côte à côte)</h2>
+    <p class="fdesc">Maintenez Ctrl en cliquant sur un onglet pour afficher jusqu'à 4 pages ensemble.</p>
+    <div class="cards">
+      <button class="pcard ${cfg.split_layout === 'cols' ? 'on' : ''}" data-setval="split_layout" data-val="cols">
+        <div class="schem"><div class="s-box hi"></div><div class="s-box"></div></div>
+        <strong>Colonnes</strong><small>Pages rangées côte à côte de gauche à droite.</small>
+      </button>
+      <button class="pcard ${cfg.split_layout === 'rows' ? 'on' : ''}" data-setval="split_layout" data-val="rows">
+        <div class="schem col"><div class="s-box hi"></div><div class="s-box"></div></div>
+        <strong>Lignes</strong><small>Pages empilées verticalement l'une sous l'autre.</small>
+      </button>
+      <button class="pcard ${cfg.split_layout === 'grid' ? 'on' : ''}" data-setval="split_layout" data-val="grid">
+        <div class="schem grid2"><div class="s-box hi"></div><div class="s-box"></div><div class="s-box"></div><div class="s-box"></div></div>
+        <strong>Grille</strong><small>Disposition en 2×2 pour suivre 3 ou 4 pages en même temps.</small>
+      </button>
+      <button class="pcard ${cfg.split_layout === 'main' ? 'on' : ''}" data-setval="split_layout" data-val="main">
+        <div class="schem"><div class="s-box hi" style="flex:1.4"></div><div class="s-stack"><div class="s-box"></div><div class="s-box"></div></div></div>
+        <strong>Principal + pile</strong><small>Une grande page principale à gauche et les autres empilées à droite.</small>
+      </button>
+    </div>
+    <h2>Barres d'outils</h2>
+    ${sw('compact', 'Mode compact (masquer les barres d\'adresse)', 'Remplace la barre au-dessus de chaque page par une fine barre de titre en haut.')}
+    ${sw('show_bookmarks_bar', 'Afficher la barre de favoris', 'Ajoute une ligne d\'accès rapide à vos favoris principaux (Ctrl+Alt+F).')}
+    ${range('theme.toolbar_height', 'Hauteur des barres d\'adresse', 28, 48, 1, 'px', 'Taille verticale de la barre de navigation au-dessus de chaque page.')}
+    ${select('devtools_dock', 'Position des outils de développement', [['bottom', 'Ancrés en bas'], ['right', 'Ancrés à droite']], 'Ouvre l\'inspecteur web intégré dans la fenêtre (Ctrl+Maj+I ou F12).')}`;
+  },
   home: () => `
     <h1>Page d'accueil</h1>
-    <h2>Fond</h2>
-    ${image('newtab.background', 'Image de fond', 'newtab', 'Fichier local, adresse d\'image ou dégradé CSS')}
-    ${range('newtab.dim', 'Assombrir', 0, 0.9, 0.05, '%')}
-    ${range('newtab.blur', 'Flou', 0, 30)}
-    <h2>Contenu</h2>
-    ${sw('newtab.show_clock', 'Horloge')}
-    ${text('newtab.greeting', 'Message', '', 'Bonjour')}
-    ${sw('newtab.show_search', 'Champ de recherche')}
-    ${sw('newtab.show_dial', 'Accès rapides')}
-    ${select('newtab.align', 'Position du contenu', [['center', 'Centré'], ['top', 'En haut']])}
-    <div class="f col"><label>Accès rapides<small>Une ligne par site : Titre | adresse</small></label>
+    <h2>Fond d'écran</h2>
+    ${image('newtab.background', 'Image ou dégradé de fond', 'newtab', 'Choisissez une image sur votre ordinateur, un lien web ou un dégradé CSS.')}
+    ${range('newtab.dim', 'Assombrissement de l\'image', 0, 0.9, 0.05, '%', 'Assombrit le fond pour que l\'horloge et les raccourcis ressortent clairement.')}
+    ${range('newtab.blur', 'Flou de l\'image', 0, 30, 1, 'px', 'Applique un léger flou d\'arrière-plan pour un rendu plus calme.')}
+    <h2>Éléments affichés</h2>
+    ${sw('newtab.show_clock', 'Afficher l\'horloge', 'Affiche l\'heure locale en grand au centre de la page d\'accueil.')}
+    ${text('newtab.greeting', 'Message de bienvenue', 'Texte affiché sous l\'horloge (laissez vide pour ne rien afficher).', 'Bonjour')}
+    ${sw('newtab.show_search', 'Afficher le champ de recherche', 'Permet de lancer une recherche ou d\'ouvrir un site dès l\'accueil.')}
+    ${sw('newtab.show_dial', 'Afficher les raccourcis rapides', 'Affiche la grille de vos sites favoris sous la barre de recherche.')}
+    ${select('newtab.align', 'Position sur la page', [['center', 'Centré'], ['top', 'En haut']], 'Aligne le contenu au milieu de l\'écran ou plutôt vers le haut.')}
+    <div class="f col"><label>Liste des raccourcis rapides<small>Indiquez un site par ligne au format : Nom du site | https://adresse.fr</small></label>
     <textarea rows="6" id="dial">${esc(cfg.speed_dial.map((d) => `${d.title} | ${d.url}`).join('\n'))}</textarea></div>
-    ${text('new_tab_url', 'Page des nouveaux onglets', 'ferrum://newtab ou n\'importe quelle adresse')}`,
+    ${text('new_tab_url', 'Page ouverte par défaut', 'Laissez ferrum://newtab pour utiliser cet accueil, ou entrez une adresse web.')}`,
   behavior: () => `
     <h1>Recherche et démarrage</h1>
-    <h2>Recherche</h2>
-    <div class="f"><label>Moteur</label><select id="engine">${SEARCH.map(([n, u]) => `<option value="${esc(u)}" ${cfg.search_url === u ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="" ${SEARCH.some(([, u]) => u === cfg.search_url) ? '' : 'selected'}>Autre</option></select></div>
-    ${text('search_url', 'Adresse de recherche', '%s est remplacé par la requête')}
-    <h2>Démarrage</h2>
-    ${sw('restore_session', 'Rouvrir les onglets de la dernière session')}
-    <h2>Moteur (pris en compte au prochain lancement)</h2>
-    ${select('gpu_preference', 'Carte graphique', [['auto', 'Automatique'], ['low_power', "Économie d'énergie (intégré)"], ['high_performance', 'Haute performance (dédié)']], 'Un redémarrage de Ferrum est nécessaire pour appliquer ce choix')}
-    ${D.gpu_restart_needed ? `<div class="f" style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border))"><label style="color:var(--accent)">Redémarrage requis<small>La nouvelle préférence de carte graphique sera appliquée au prochain démarrage.</small></label><button class="btn primary" data-do="restart_app">Redémarrer maintenant</button></div>` : ''}
-    ${sw('smooth_scrolling', 'Défilement fluide')}
-    ${sw('force_dark_pages', 'Forcer le thème sombre des sites')}
-    ${text('user_agent', 'User-Agent', 'Vide : celui de Chromium')}
-    ${text('extra_browser_args', 'Arguments Chromium', '', '--lang=fr')}`,
+    <h2>Moteur de recherche</h2>
+    <div class="f"><label>Moteur par défaut<small>Utilisé lorsque vous tapez des mots-clés dans la barre d'adresse.</small></label><select id="engine">${SEARCH.map(([n, u]) => `<option value="${esc(u)}" ${cfg.search_url === u ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="" ${SEARCH.some(([, u]) => u === cfg.search_url) ? '' : 'selected'}>Autre</option></select></div>
+    ${text('search_url', 'Adresse de recherche personnalisée', 'Le symbole %s est remplacé automatiquement par les mots que vous recherchez.')}
+    <h2>Au lancement de Ferrum</h2>
+    ${sw('restore_session', 'Rouvrir mes onglets précédents', 'Restaure automatiquement vos onglets, dossiers et vues fractionnées à l\'ouverture.')}
+    <h2>Performances et carte graphique</h2>
+    <p class="fdesc">Ces réglages s'appliquent au moteur Chromium lors du prochain redémarrage de Ferrum.</p>
+    <div class="cards">
+      <button class="pcard ${cfg.gpu_preference === 'auto' ? 'on' : ''}" data-setval="gpu_preference" data-val="auto">
+        <strong>Automatique</strong><small>Laisse Windows choisir la carte graphique adaptée (recommandé).</small>
+      </button>
+      <button class="pcard ${cfg.gpu_preference === 'low_power' ? 'on' : ''}" data-setval="gpu_preference" data-val="low_power">
+        <strong>Économie d'énergie</strong><small>Privilégie la puce graphique intégrée pour prolonger la batterie.</small>
+      </button>
+      <button class="pcard ${cfg.gpu_preference === 'high_performance' ? 'on' : ''}" data-setval="gpu_preference" data-val="high_performance">
+        <strong>Haute performance</strong><small>Privilégie la carte graphique dédiée pour les sites 3D et vidéos lourdes.</small>
+      </button>
+    </div>
+    ${D.gpu_restart_needed ? `<div class="f" style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border))"><label style="color:var(--accent)">Redémarrage requis<small>La nouvelle préférence de carte graphique sera active dès le prochain lancement.</small></label><button class="btn primary" data-do="restart_app">Redémarrer maintenant</button></div>` : ''}
+    ${sw('smooth_scrolling', 'Défilement fluide des pages', 'Adoucit le mouvement lorsque vous faites défiler avec la molette ou le pavé tactile.')}
+    ${sw('force_dark_pages', 'Mode sombre automatique sur tous les sites', 'Assombrit aussi les sites qui ne proposent pas de thème sombre natif (redémarrage requis).')}
+    ${text('user_agent', 'Identifiant du navigateur (User-Agent)', 'Laissez vide pour utiliser l\'identifiant Chromium standard. Utile uniquement pour le dépannage.', '')}
+    ${text('extra_browser_args', 'Options avancées du moteur', 'Arguments supplémentaires transmis au démarrage de Chromium (utilisateurs avertis).', '--lang=fr')}`,
   profiles: () => {
     const P_COLORS = ['#7ea6e0', '#6cb6c9', '#9cb88a', '#d9b86a', '#d98b6a', '#d47a8b', '#a78bfa', '#8a8a8a'];
     const profs = D.profiles || [];
@@ -299,6 +490,7 @@ const S = {
   },
   keys: () => `
     <h1>Raccourcis clavier</h1>
+    <p class="fdesc">Cliquez sur « Ajouter » puis appuyez sur la combinaison souhaitée pour personnaliser ou remplacer un raccourci.</p>
     <table class="keys">${D.actions.map((a) => `
       <tr><td>${esc(a.label)}</td><td>${(cfg.keybindings[a.id] || []).map((k, i) => `<span class="chip">${esc(k)}<button data-delkey="${a.id}" data-i="${i}" title="Retirer">${icon('x')}</button></span>`).join('')}
       ${recording === a.id ? '<span class="chip rec">Appuyez sur une combinaison… (Échap pour annuler)</span>' : `<button class="add" data-addkey="${a.id}">Ajouter</button>`}</td></tr>`).join('')}
@@ -307,9 +499,9 @@ const S = {
   adblock: () => `
     <h1>Bloqueur</h1>
     <div class="note">${(D.adblock_total || 0).toLocaleString('fr-FR')} requêtes bloquées depuis le lancement. Moteur adblock-rust, listes EasyList et uBlock Origin, scriptlets et redirections compris.</div>
-    ${sw('adblock.enabled', 'Bloqueur activé')}
-    ${sw('adblock.cosmetic', 'Masquer les emplacements publicitaires', 'Règles cosmétiques (##)')}
-    ${num('adblock.update_interval_hours', 'Mise à jour des listes (heures)')}
+    ${sw('adblock.enabled', 'Bloqueur de publicités activé', 'Filtre les publicités, traqueurs et scripts indésirables sur l\'ensemble de vos sites.')}
+    ${sw('adblock.cosmetic', 'Masquer les encarts publicitaires vides', 'Cache automatiquement les zones de page réservées aux bannières publicitaires.')}
+    ${num('adblock.update_interval_hours', 'Fréquence de mise à jour des listes (heures)', 'Intervalle entre deux téléchargements automatiques des listes de filtres.')}
     <h2>Listes</h2>
     <div class="f col"><label>Adresses des listes<small>Une par ligne, format AdBlock / uBlock ou hosts</small></label>
     <textarea rows="8" id="lists">${esc(cfg.adblock.lists.join('\n'))}</textarea></div>
@@ -350,8 +542,9 @@ const S = {
     <div class="btns"><button class="btn primary" data-do="css_save">Enregistrer</button></div>`,
   data: () => `
     <h1>Données et mémoire</h1>
-    ${sw('low_memory_hidden_tabs', 'Réduire la mémoire des onglets cachés', 'Suspendus 5 s après avoir quitté l\'écran')}
-    ${num('sleep_after_minutes', 'Décharger les onglets inactifs après (minutes)', '0 pour ne jamais décharger')}
+    <p class="fdesc">Réglez la façon dont Ferrum économise la mémoire vive de votre ordinateur et gérez vos données locales.</p>
+    ${sw('low_memory_hidden_tabs', 'Alléger automatiquement les onglets en arrière-plan', 'Réduit la mémoire utilisée par les pages cachées 5 secondes après les avoir quittées.')}
+    ${num('sleep_after_minutes', 'Mettre en veille les onglets inactifs après (minutes)', 'Décharge complètement les pages non utilisées depuis ce délai (0 pour désactiver).')}
     <div class="btns">
       <button class="btn" data-do="clear_history">Effacer l'historique</button>
       <button class="btn danger" data-do="clear_data">Effacer cookies, cache et données de sites</button>
@@ -361,11 +554,13 @@ const S = {
     <div class="note">Profil : <code>${esc(D.profile_dir)}</code></div>`,
 };
 
-function render() {
+function render(animate = false) {
   if (!D) return;
   if (!S[section]) section = 'appearance';
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.s === section));
-  $('#main').innerHTML = S[section]();
+  const m = $('#main');
+  m.innerHTML = S[section]();
+  if (animate) { m.classList.remove('fade'); void m.offsetWidth; m.classList.add('fade'); }
 }
 
 $('#nav').addEventListener('click', (e) => {
@@ -373,7 +568,7 @@ $('#nav').addEventListener('click', (e) => {
   if (!a) return;
   section = a.dataset.s;
   history.replaceState(null, '', '#' + section);
-  render();
+  render(true);
   window.scrollTo(0, 0);
 });
 window.addEventListener('hashchange', () => { section = location.hash.slice(1); render(); });
@@ -389,6 +584,8 @@ $('#main').addEventListener('input', (e) => {
     if (val) val.textContent = fmtVal(v, el.dataset.unit || 'px');
     document.querySelectorAll(`[data-bind="${path}"]`).forEach((o) => { if (o !== el) o.value = o.type === 'color' ? toHex(v) : v; });
     if (/^theme\.(accent|bg|surface|surface_hover|text|text_muted|border|mode)$/.test(path)) cfg.theme.name = 'Personnalisé';
+    const lp = $('#live-preview');
+    if (lp) lp.innerHTML = miniWin(cfg.theme);
     return;
   }
   if (el.id === 'lists') { cfg.adblock.lists = el.value.split('\n').map((s) => s.trim()).filter(Boolean); queueSave(); }
@@ -409,10 +606,14 @@ $('#main').addEventListener('change', (e) => {
   if (t) send('ext_toggle', { id: t, enabled: e.target.checked });
 });
 $('#main').addEventListener('click', (e) => {
-  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel]');
+  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel],[data-setval],[data-density]');
   if (!el) return;
   const d = el.dataset;
-  if (d.preset != null) {
+  if (d.setval) {
+    set(d.setval, d.val); render();
+  } else if (d.density && DENSITY_PRESETS[d.density]) {
+    Object.assign(cfg.theme, DENSITY_PRESETS[d.density]); queueSave(); render();
+  } else if (d.preset != null) {
     const p = D.presets[Number(d.preset)];
     for (const k of ['name', 'mode', 'accent', 'bg', 'surface', 'surface_hover', 'text', 'text_muted', 'border']) cfg.theme[k] = p[k];
     queueSave(); render();
