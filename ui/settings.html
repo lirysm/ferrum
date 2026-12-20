@@ -217,7 +217,7 @@ const S = {
     <h1>Barre latérale et panneaux</h1>
     <h2>Barre latérale</h2>
     ${select('sidebar_mode', 'Affichage', [['full', 'Complète'], ['icons', 'Icônes seulement'], ['hidden', 'Masquée']], 'Ctrl+B pour passer de l\'un à l\'autre ; masquée, elle réapparaît au survol du bord')}
-    ${select('theme.sidebar_position', 'Position', [['left', 'Gauche'], ['right', 'Droite']])}
+    ${select('theme.sidebar_position', 'Position', [['left', 'Gauche'], ['right', 'Droite'], ['top', 'En haut (horizontale)']])}
     ${range('theme.sidebar_width', 'Largeur', 180, 520)}
     ${select('theme.sidebar_style', 'Fond', [['flat', 'Fondu dans la fenêtre'], ['card', 'Panneau séparé']])}
     ${select('theme.tab_style', 'Onglet actif', [['fill', 'Fond'], ['bar', 'Trait d\'accent'], ['outline', 'Contour']])}

@@ -44,6 +44,8 @@ use shortcuts::Keymap;
 use wv::AdblockShared;
 
 const INTERNAL: &str = "http://ferrum.localhost/";
+/// Identifiant réservé à la page d'accueil (vue affichée quand aucun onglet n'est ouvert).
+const HOME_ID: Id = 0;
 
 pub enum UserEvent {
     UiIpc(String),
@@ -64,6 +66,7 @@ pub enum UserEvent {
     ExtChanged,
     PopupFocusLost(&'static str),
     PopupLoaded,
+    OpenUrl(String),
     InstallCrx(String),
     PopupSize(f64, f64),
     Focused(Id),
@@ -249,6 +252,8 @@ struct Layout {
 
 /// Largeur de la barre latérale en mode « icônes ».
 const ICON_RAIL: f64 = 52.0;
+/// Hauteur de la barre d'onglets horizontale.
+const TOPBAR_H: f64 = 40.0;
 /// Hauteur de la bande de titre en mode compact.
 const STRIP_H: f64 = 34.0;
 /// Marge minimale autour du contenu pour pouvoir redimensionner la fenêtre.
@@ -328,6 +333,10 @@ struct App {
     /// Ancrage de la popup d'extension : (x, bord haut du bouton)
     popup_anchor: (f64, f64),
     popup: Option<WebView>,
+    /// Page d'accueil : n'est pas un onglet, affichée quand aucun onglet n'est ouvert
+    home: Option<WebView>,
+    /// Dossier dans lequel créer l'onglet issu de la barre d'adresse
+    palette_folder: Option<Id>,
     popup_opened_at: Instant,
     refocus_at: Option<Instant>,
     win_drag: Option<WinDrag>,
@@ -454,6 +463,8 @@ impl App {
             overlay_above: None,
             popup_anchor: (10.0, 10.0),
             popup: None,
+            home: None,
+            palette_folder: None,
             popup_opened_at: Instant::now(),
             refocus_at: None,
             win_drag: None,
@@ -484,11 +495,8 @@ impl App {
         if app.cfg.adblock.enabled && stale {
             app.rebuild_adblock(false);
         }
-        if app.session.tabs.is_empty() {
-            let url = app.cfg.new_tab_url.clone();
-            let id = app.session.add_tab(&url, None, None);
-            app.session.show_tab(id);
-        } else if app.session.panes.is_empty() {
+        // Aucun onglet : on affiche la page d'accueil, sans créer d'onglet.
+        if !app.session.tabs.is_empty() && app.session.panes.is_empty() {
             let first = app.session.visual_order()[0];
             app.session.show_tab(first);
         }
@@ -549,6 +557,17 @@ impl App {
             "icons" => ICON_RAIL,
             _ => 0.0,
         };
+        if t.sidebar_position == "top" {
+            // Barre d'onglets horizontale ; les boutons de fenêtre y sont intégrés.
+            let bh = if self.sidebar_mode() == "hidden" { 0.0 } else { TOPBAR_H };
+            // Masquée : bande de titre pour garder déplacement et boutons de fenêtre.
+            let strip_h = if bh == 0.0 { STRIP_H } else { 0.0 };
+            let top = bh.max(strip_h) + if bh > 0.0 { 0.0 } else { 0.0 };
+            let area = R { x: o, y: top, w: (w - 2.0 * o).max(50.0), h: (h - top - o).max(50.0) };
+            let strip = (strip_h > 0.0).then_some(R { x: o, y: 0.0, w: area.w, h: strip_h });
+            let sidebar = R { x: 0.0, y: 0.0, w, h: bh };
+            return self.layout_panes(sidebar, area, strip, g);
+        }
         let left = t.sidebar_position != "right";
         let sidebar = if left { R { x: 0.0, y: 0.0, w: sw, h } } else { R { x: w - sw, y: 0.0, w: sw, h } };
         // Barre masquée : fine bande de survol qui la fait réapparaître.
@@ -563,6 +582,11 @@ impl App {
             h: (h - top - o).max(50.0),
         };
         let strip = (strip_h > 0.0).then_some(R { x: area.x, y: 0.0, w: area.w, h: strip_h });
+        self.layout_panes(sidebar, area, strip, g)
+    }
+
+    /// Découpe la zone de contenu en panneaux selon la disposition choisie.
+    fn layout_panes(&self, sidebar: R, area: R, strip: Option<R>, g: f64) -> Layout {
         let n = self.session.panes.len().max(1);
         let mut frames = vec![];
         let mut splitters = vec![];
@@ -758,6 +782,17 @@ impl App {
                 live.last_visible = Instant::now();
             }
         }
+        // Page d'accueil quand aucun onglet n'est affiché
+        if panes.is_empty() {
+            self.ensure_home();
+            let c = self.content_rect(lay.frames.first().copied().unwrap_or(lay.area));
+            if let Some(h) = &self.home {
+                let _ = h.set_bounds(Rect { position: LogicalPosition::new(c.x, c.y).into(), size: LogicalSize::new(c.w, c.h).into() });
+                let _ = h.set_visible(true);
+            }
+        } else if let Some(h) = &self.home {
+            let _ = h.set_visible(false);
+        }
         wv::lower(&self.ui);
         self.position_palette();
         self.update_title();
@@ -765,9 +800,61 @@ impl App {
         self.session_dirty = true;
     }
 
+    /// Crée la vue « page d'accueil ». Toute navigation depuis cette page ouvre un vrai onglet.
+    fn ensure_home(&mut self) {
+        if self.home.is_some() {
+            return;
+        }
+        let p_ipc = self.proxy.clone();
+        let p_nav = self.proxy.clone();
+        let (r, g, b, a) = parse_hex_color(&self.cfg.theme.bg);
+        let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_url("ferrum://localhost/newtab")
+            .with_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(100.0, 100.0).into() })
+            .with_custom_protocol("ferrum".into(), serve)
+            .with_ipc_handler(move |req| {
+                let uri = req.uri().to_string();
+                let _ = p_ipc.send_event(UserEvent::PageIpc(HOME_ID, uri, req.into_body()));
+            })
+            .with_navigation_handler(move |url| {
+                if url.starts_with(INTERNAL) || url.starts_with("about:") {
+                    return true;
+                }
+                let _ = p_nav.send_event(UserEvent::OpenUrl(url));
+                false
+            })
+            .with_new_window_req_handler({
+                let p = self.proxy.clone();
+                move |url, _| {
+                    let _ = p.send_event(UserEvent::OpenUrl(url));
+                    NewWindowResponse::Deny
+                }
+            })
+            .with_background_color((r, g, b, a))
+            .with_environment(self.env.clone())
+            .with_browser_extensions_enabled(true)
+            .with_default_context_menus(false)
+            .build_as_child(&self.window);
+        if let Ok(v) = built {
+            wv::install_accelerators(&v, self.keymap.clone(), self.proxy.clone());
+            self.home = Some(v);
+        }
+    }
+
+    /// Vue d'un onglet ou de la page d'accueil.
+    fn view_of(&self, id: Id) -> Option<&WebView> {
+        if id == HOME_ID {
+            self.home.as_ref()
+        } else {
+            self.views.get(&id).map(|l| &l.wv)
+        }
+    }
+
     fn focus_active(&self) {
         if let Some(v) = self.active_view() {
             let _ = v.focus();
+        } else if let Some(h) = &self.home {
+            let _ = h.focus();
         }
     }
 
@@ -826,11 +913,8 @@ impl App {
         self.session.close_tab(id);
         self.views.remove(&id);
         self.adblock.counts.borrow_mut().remove(&id);
-        if self.session.tabs.is_empty() {
-            let url = self.cfg.new_tab_url.clone();
-            let n = self.session.add_tab(&url, None, None);
-            self.session.show_tab(n);
-        } else if self.session.panes.is_empty() {
+        // Dernier onglet fermé : retour à la page d'accueil (aucun onglet n'est créé).
+        if !self.session.tabs.is_empty() && self.session.panes.is_empty() {
             let first = self.session.visual_order()[0];
             self.session.show_tab(first);
         }
@@ -907,11 +991,12 @@ impl App {
             "palette" => self.open_palette("current"),
             "new_tab" => self.open_palette("new"),
             "command_palette" => self.open_palette("command"),
-            "close_tab" => {
-                if let Some(a) = active {
-                    self.close_tab(a)
-                }
-            }
+            "close_tab" => match active {
+                Some(a) => self.close_tab(a),
+                // Page d'accueil sans aucun onglet : Ctrl+W ferme l'application.
+                None if self.session.tabs.is_empty() => self.quit = true,
+                None => {}
+            },
             "reopen_closed" => {
                 if let Some(t) = self.session.closed.pop() {
                     let id = self.open_tab(&t.url, t.folder, true);
@@ -1211,6 +1296,7 @@ impl App {
 
     fn open_palette(&mut self, mode: &str) {
         self.close_popup();
+        self.palette_folder = None;
         self.ensure_palette();
         if self.palette.is_none() {
             return;
@@ -1611,6 +1697,8 @@ impl App {
                 "style": self.cfg.theme.sidebar_style,
                 "tab_style": self.cfg.theme.tab_style,
             },
+            "home": self.session.panes.is_empty() && self.fullscreen_tab.is_none(),
+            "home_frame": lay.frames.first().copied().unwrap_or(lay.area).json(),
             "window": {
                 "maximized": self.maximized(),
                 "strip": lay.strip.map(|r| r.json()),
@@ -1751,6 +1839,9 @@ impl App {
 
     fn broadcast_theme(&self) {
         let data = self.hello_data();
+        if let Some(h) = &self.home {
+            let _ = h.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
+        }
         for live in self.views.values() {
             if live.snap.url.starts_with(INTERNAL) {
                 let _ = live.wv.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
@@ -1940,6 +2031,9 @@ impl App {
                 }
             }
             UserEvent::PopupLoaded => self.measure_popup(),
+            UserEvent::OpenUrl(url) => {
+                self.open_tab(&url, None, true);
+            }
             UserEvent::InstallCrx(url) => match extensions::parse_store_id(&url) {
                 Some(sid) => self.install_extension(&sid),
                 None => self.toast("Ce fichier .crx ne vient pas du Chrome Web Store : installation impossible"),
@@ -2152,13 +2246,11 @@ impl App {
             }
             "folder_new_tab" => {
                 if let Some(fid) = id {
-                    let url = self.cfg.new_tab_url.clone();
-                    let tid = self.session.add_tab(&url, Some(fid), None);
                     if let Some(f) = self.session.folder_mut(fid) {
                         f.collapsed = false;
                     }
-                    self.select_tab(tid);
-                    self.open_palette("current");
+                    self.open_palette("new");
+                    self.palette_folder = Some(fid);
                 }
             }
             "focus_pane" => {
@@ -2432,7 +2524,8 @@ impl App {
                     },
                     "split" => self.split_new(Some(url)),
                     _ => {
-                        self.open_tab(&url, None, true);
+                        let folder = self.palette_folder.take();
+                        self.open_tab(&url, folder, true);
                     }
                 }
             }
@@ -2471,21 +2564,25 @@ impl App {
             return;
         }
         // Le reste n'est accepté que depuis les pages internes, affichées en haut niveau.
-        let top = self.views.get(&id).map(|l| wv::snapshot(&l.wv).url).unwrap_or_default();
+        let top = self.view_of(id).map(|v| wv::snapshot(v).url).unwrap_or_default();
         if !uri.starts_with(INTERNAL) || !top.starts_with(INTERNAL) {
             return;
         }
         match cmd {
             "hello" => {
                 let data = self.hello_data();
-                if let Some(l) = self.views.get(&id) {
-                    let _ = l.wv.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
+                if let Some(v) = self.view_of(id) {
+                    let _ = v.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
                 }
                 self.send_settings(id);
             }
             "search" => {
                 let url = resolve_input(&self.cfg, v["input"].as_str().unwrap_or(""));
-                self.navigate(id, &url);
+                if id == HOME_ID {
+                    self.open_tab(&url, None, true);
+                } else {
+                    self.navigate(id, &url);
+                }
             }
             "open_palette" => self.open_palette("current"),
             "keys_suspend" => {

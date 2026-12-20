@@ -17,6 +17,7 @@ body {
 
 /* ---------------- Barre latérale ---------------- */
 #sidebar { position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; min-width: 0; }
+#sidebar.top { flex-direction: row; }
 #sidebar.hidden { display: none; }
 #sidebar .inner { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px 6px 8px; }
 #sidebar.right .inner { padding: 6px 8px 6px 4px; }
@@ -111,7 +112,7 @@ body {
 .fbody { margin-left: 12px; padding-left: 4px; border-left: 1px solid color-mix(in srgb, var(--fc) 40%, transparent); }
 .folder.collapsed > .fbody { display: none; }
 .folder.collapsed.hasactive > .fbody { display: block; }
-.folder.collapsed.hasactive > .fbody > .tab:not(.inpane), .folder.collapsed.hasactive > .fbody > .folder:not(.hasactive) { display: none; }
+.folder.collapsed.hasactive > .fbody > .fbody-inner > .tab:not(.inpane), .folder.collapsed.hasactive > .fbody > .fbody-inner > .folder:not(.hasactive) { display: none; }
 
 .fic { width: 36px; height: 30px; display: grid; place-items: center; border-radius: calc(var(--radius) - 1px); color: var(--fc); margin-top: 4px; }
 .fic:hover { background: var(--hover); }
@@ -119,6 +120,7 @@ body {
 
 /* Glisser-déposer */
 .drop-before { box-shadow: inset 0 2px 0 var(--accent) !important; }
+#sidebar.top .drop-before { box-shadow: inset 2px 0 0 var(--accent) !important; }
 .drop-into { background: var(--accent-weak) !important; }
 #essentials.drop-into, #pinzone.drop-into { outline: 1px dashed var(--accent); }
 #pinzone { display: none; height: 38px; border-radius: calc(var(--radius) - 1px); border: 1px dashed var(--border); color: var(--text-muted); place-items: center; font-size: 12px; flex: none; }
@@ -191,6 +193,69 @@ body.dragging #pinzone.show { display: grid; }
 .edge[data-dir=sw] { left: 0; bottom: 0; width: 8px; height: 8px; cursor: sw-resize; }
 .edge[data-dir=se] { right: 0; bottom: 0; width: 8px; height: 8px; cursor: se-resize; }
 body.maximized .edge { display: none; }
+
+
+/* Croix de fermeture au survol (mode icônes) */
+.xc { display: none; position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); place-items: center; z-index: 2; }
+.xc .icon { width: 10px; height: 10px; stroke-width: 2; }
+.tab:hover > .xc { display: grid; }
+.xc:hover { background: #c42b1c; color: #fff; border-color: transparent; }
+
+/* Groupe formé par les onglets en vue fractionnée */
+.sgroup { margin: 3px 0; padding: 3px; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 4%, transparent); box-shadow: inset 0 0 0 1px var(--border); }
+.sghead { display: flex; align-items: center; gap: 7px; height: 24px; padding: 0 2px 0 6px; color: var(--text-muted); font-size: 11.5px; }
+.sghead .fname { flex: 1; }
+.sghead .icon { width: 14px; height: 14px; }
+#sidebar.icons .sgroup { padding: 3px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+/* Boutons du pied : zones de 32 px, états survol / actif / enfoncé */
+.fb { min-width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 0;
+  border-radius: calc(var(--radius) - 1px); background: transparent; color: var(--text-muted); padding: 0; flex: none;
+  transition: background-color .12s, color .12s; }
+.fb .icon, .fb img { width: 18px; height: 18px; }
+.fb:hover { background: var(--hover); color: var(--text); }
+.fb:active { background: var(--press); }
+.fb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fb[aria-pressed=true] { color: var(--text); }
+.fb .num { padding-right: 4px; }
+.fb:has(.num) { padding: 0 4px; }
+#sidebar.icons #footer .fb { width: 34px; height: 34px; }
+#treeend { height: 30px; width: 100%; flex: none; }
+
+/* Barre d'onglets horizontale (en haut) */
+#sidebar.top .inner { flex-direction: row; align-items: center; padding: 4px 0 4px 6px; gap: 4px; min-width: 0; }
+#sidebar.top.card .inner { margin: 4px 4px 0; padding: 0 0 0 4px; }
+#sidebar.top #top { height: auto; order: 0; }
+#sidebar.top #essentials { display: flex; gap: 3px; flex: none; order: 1; }
+#sidebar.top #essentials:empty { display: none; }
+#sidebar.top .ess { width: 34px; height: 32px; }
+#sidebar.top #tree { order: 2; flex: 1; min-width: 0; display: flex; flex-direction: row; align-items: center; overflow-x: auto; overflow-y: hidden; padding: 0; gap: 2px; scrollbar-width: none; }
+#sidebar.top #tree::-webkit-scrollbar { display: none; }
+#sidebar.top #newtab { order: 3; width: 32px; height: 32px; padding: 0; justify-content: center; }
+#sidebar.top #footer { order: 4; padding: 0; }
+#sidebar.top #pinzone { display: none !important; }
+#sidebar.top .tab { flex: 0 1 200px; min-width: 96px; height: 32px; margin: 0; }
+#sidebar.top.icons .tab { flex: none; width: 34px; min-width: 0; }
+#sidebar.top .folder { display: flex; align-items: center; margin: 0; flex: none; }
+#sidebar.top .fhead { height: 32px; max-width: 170px; }
+#sidebar.top .fbody { margin: 0; padding: 0 0 0 2px; border-left: 0; }
+#sidebar.top .fbody-inner { display: flex; gap: 2px; align-items: center; }
+#sidebar.top .fbody-inner > .tab { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--fc) 70%, transparent); }
+#sidebar.top .sep { width: 1px; height: 20px; margin: 0 4px; }
+#sidebar.top .sgroup { display: flex; align-items: center; gap: 2px; margin: 0; padding: 2px; flex: none; }
+#sidebar.top .sgroup .tab { flex: none; width: 150px; }
+#sidebar.top.icons .sgroup .tab { width: 34px; }
+#sidebar.top .sghead { display: none; }
+#sidebar.top .fic { margin: 0; flex: none; }
+#sidebar.top #treeend { width: 24px; height: 1px; }
+#sidebar.top .winctl { align-self: stretch; margin: -4px 0 -4px 4px; }
+#sidebar.top .winctl button { width: 44px; }
+
+/* Cadre de la page d'accueil */
+.homebar { flex: 1; display: flex; align-items: center; gap: 8px; height: calc(var(--tb-h) - 10px); margin: 0 4px; padding: 0 10px; border-radius: calc(var(--radius) - 2px); color: var(--text-muted); cursor: text; }
+.homebar:hover { background: var(--hover); }
+.homebar .icon { width: 14px; height: 14px; }
 
 #resizer { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; }
 #edgepeek { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 6; display: none; }
@@ -289,48 +354,76 @@ function activeTabId() {
 function drawSidebar() {
   const sb = $('#sidebar');
   const r = S.sidebar.rect;
-  const right = S.sidebar.position === 'right';
+  const pos = S.sidebar.position;
+  const top = pos === 'top';
+  const right = pos === 'right';
   const mode = S.sidebar.mode;
-  sb.className = `${mode === 'hidden' ? 'hidden' : mode} ${right ? 'right' : ''} ${S.sidebar.style === 'card' ? 'card' : ''} ts-${S.sidebar.tab_style}`;
-  Object.assign(sb.style, { left: r.x + 'px', width: r.w + 'px' });
+  sb.className = `${mode === 'hidden' ? 'hidden' : mode} ${top ? 'top' : right ? 'right' : ''} ${S.sidebar.style === 'card' ? 'card' : ''} ts-${S.sidebar.tab_style}`;
+  Object.assign(sb.style, top
+    ? { left: '0px', top: '0px', width: r.w + 'px', height: r.h + 'px', bottom: 'auto' }
+    : { left: r.x + 'px', top: '0px', width: r.w + 'px', height: '', bottom: '0px' });
   const rz = $('#resizer');
-  rz.style.display = mode !== 'hidden' && !S.fullscreen ? 'block' : 'none';
+  rz.style.display = mode !== 'hidden' && !S.fullscreen && !top ? 'block' : 'none';
   rz.style.left = (right ? r.x - 3 : r.x + r.w - 3) + 'px';
   const ep = $('#edgepeek');
-  ep.style.display = S.sidebar.setting === 'hidden' && !S.sidebar.peek && !S.fullscreen ? 'block' : 'none';
+  ep.style.display = S.sidebar.setting === 'hidden' && !S.sidebar.peek && !S.fullscreen && !top ? 'block' : 'none';
   ep.style.left = right ? '' : '0'; ep.style.right = right ? '0' : '';
   if (mode === 'hidden') return;
   const icons = mode === 'icons';
   const active = activeTabId();
   const split = S.panes.length > 1;
+  // Onglets affichés en vue fractionnée : ils forment automatiquement un groupe.
+  const groupIds = split ? S.panes.map((p) => p.tab) : [];
+  let groupDone = false;
 
-  setHTML($('#top'), icons
-    ? `<button class="ib" data-act="toggle_sidebar" title="Barre latérale">${icon('side')}</button>`
-    : `<button class="ib" data-act="toggle_sidebar" title="Réduire en icônes">${icon('side')}</button><div class="grow" data-drag></div>
-       <button class="ib" data-act="command_palette" title="Commandes">${icon('search')}</button>`);
+  setHTML($('#top'), top
+    ? `<button class="ib" data-act="toggle_sidebar" title="${icons ? 'Afficher les titres' : 'Icônes seulement'}">${icon('side')}</button>`
+    : icons
+      ? `<button class="ib" data-act="toggle_sidebar" title="Barre latérale">${icon('side')}</button>`
+      : `<button class="ib" data-act="toggle_sidebar" title="Réduire en icônes">${icon('side')}</button><div class="grow" data-drag></div>
+         <button class="ib" data-act="command_palette" title="Commandes">${icon('search')}</button>`);
 
   const pinned = S.tabs.filter((t) => t.pinned);
   setHTML($('#essentials'), pinned.map((t) => `
     <div class="ess ${t.id === active ? 'active' : ''} ${t.loaded ? '' : 'sleeping'}" data-tab="${t.id}" title="${esc(t.title)}">
       ${favicon(t)}${t.pane != null && split ? '<span class="dot"></span>' : ''}</div>`).join(''));
-  $('#pinzone').classList.toggle('show', pinned.length === 0 && !icons);
+  $('#pinzone').classList.toggle('show', pinned.length === 0 && !icons && !top);
 
-  setHTML($('#newtab'), icons ? icon('plus') : `${icon('plus')}<span>Nouvel onglet</span><kbd>${esc(S.keys.new_tab)}</kbd>`);
-  $('#newtab').title = icons ? 'Nouvel onglet' : '';
+  const compactNew = icons || top;
+  setHTML($('#newtab'), compactNew ? icon('plus') : `${icon('plus')}<span>Nouvel onglet</span><kbd>${esc(S.keys.new_tab)}</kbd>`);
+  $('#newtab').title = compactNew ? `Nouvel onglet (${S.keys.new_tab})` : '';
 
   const tabsIn = (fid) => S.tabs.filter((t) => !t.pinned && (t.folder ?? null) === fid);
   const hasActive = (fid) => tabsIn(fid).some((t) => t.pane != null) || S.folders.filter((f) => f.parent === fid).some((f) => hasActive(f.id));
   const countIn = (fid) => tabsIn(fid).length + S.folders.filter((f) => f.parent === fid).reduce((a, f) => a + countIn(f.id), 0);
 
-  const tabRow = (t, fc) => icons
+  const closeBtn = (t) => icons
+    ? `<button class="xc" data-close="${t.id}" title="Fermer l'onglet">${icon('x')}</button>`
+    : `<button class="ib x" data-close="${t.id}" title="Fermer l'onglet">${icon('x')}</button>`;
+  const plainTab = (t, fc) => icons
     ? `<div class="tab ${t.id === active ? 'active' : ''} ${t.pane != null ? 'inpane' : ''} ${t.loaded ? '' : 'sleeping'} ${fc ? 'infolder' : ''}" data-tab="${t.id}" title="${esc(t.title)}" ${fc ? `style="--fc:${esc(fc)}"` : ''}>
-        ${t.loading ? '<span class="spin"></span>' : favicon(t)}${t.pane != null && split ? '<span class="dot"></span>' : ''}</div>`
+        ${t.loading ? '<span class="spin"></span>' : favicon(t)}${closeBtn(t)}</div>`
     : `<div class="tab ${t.id === active ? 'active' : ''} ${t.pane != null ? 'inpane' : ''} ${t.loaded ? '' : 'sleeping'}" data-tab="${t.id}" title="${esc(t.title)}&#10;${esc(t.url)}">
         ${t.loading ? '<span class="spin"></span>' : favicon(t)}
         <span class="title">${esc(t.title)}</span>
         ${t.audible || t.muted ? `<span class="audio" data-mute="${t.id}">${icon(t.muted ? 'mute' : 'vol')}</span>` : ''}
-        ${t.pane != null && split ? `<span class="num">${t.pane + 1}</span>` : ''}
-        <button class="ib x" data-close="${t.id}" title="Fermer">${icon('x')}</button></div>`;
+        ${closeBtn(t)}</div>`;
+  const groupBlock = () => {
+    const tabs = groupIds.map((id) => S.tabs.find((t) => t.id === id)).filter(Boolean);
+    const layoutIcon = { cols: 'cols', rows: 'rows', grid: 'grid', main: 'main' }[S.layout] || 'cols';
+    return `<div class="sgroup" title="Vue fractionnée">
+      ${icons ? '' : `<div class="sghead"><span class="ficon">${icon(layoutIcon)}</span><span class="fname">Vue fractionnée</span>
+        <button class="ib" style="width:22px;height:22px" data-act="split_unsplit" title="Séparer">${icon('x')}</button></div>`}
+      ${tabs.map((t) => plainTab(t)).join('')}</div>`;
+  };
+  const tabRow = (t, fc) => {
+    if (groupIds.includes(t.id)) {
+      if (groupDone) return '';
+      groupDone = true;
+      return groupBlock();
+    }
+    return plainTab(t, fc);
+  };
 
   const folderBlock = (f) => {
     const fc = f.color || 'var(--accent)';
@@ -346,13 +439,15 @@ function drawSidebar() {
     return `
     <div class="folder ${f.collapsed ? 'collapsed' : ''} ${hasActive(f.id) ? 'hasactive' : ''}" data-folder="${f.id}" style="--fc:${esc(fc)}">
       <div class="fhead" data-fhead="${f.id}">${icon('chev', 'chev')}<span class="ficon">${icon(f.icon || 'folder')}</span>${head}</div>
-      <div class="fbody">${S.folders.filter((c) => c.parent === f.id).map(folderBlock).join('')}${tabsIn(f.id).map((t) => tabRow(t)).join('')}</div>
+      <div class="fbody"><div class="fbody-inner">${S.folders.filter((c) => c.parent === f.id).map(folderBlock).join('')}${tabsIn(f.id).map((t) => tabRow(t)).join('')}</div></div>
     </div>`;
   };
   const roots = S.folders.filter((f) => f.parent == null);
   const loose = tabsIn(null);
+  // Un onglet épinglé affiché en vue fractionnée n'apparaît pas dans le groupe (il reste dans les essentiels).
   setHTML($('#tree'), roots.map(folderBlock).join('') + (roots.length && loose.length ? '<div class="sep"></div>' : '')
-    + loose.map((t) => tabRow(t)).join('') + '<div id="treeend" style="height:30px;width:100%"></div>');
+    + loose.map((t) => tabRow(t)).join('') + (groupIds.length && !groupDone && groupIds.some((id) => S.tabs.find((t) => t.id === id && !t.pinned)) ? groupBlock() : '')
+    + '<div id="treeend"></div>');
   const inp = $('#rename');
   if (inp && document.activeElement !== inp) { inp.focus(); inp.select(); }
 
@@ -361,18 +456,19 @@ function drawSidebar() {
   const blocked = pane ? pane.blocked : 0;
   const shieldTitle = ab.building ? 'Mise à jour des listes…' : !ab.enabled ? 'Bloqueur désactivé' : pane && pane.adblock_off ? 'Bloqueur désactivé sur ce site' : `${blocked} élément(s) bloqué(s) sur cette page`;
   const shieldOff = !ab.enabled || (pane && pane.adblock_off);
+  const layoutNames = { cols: 'colonnes', rows: 'lignes', grid: 'grille', main: 'principal et pile' };
   const layoutIcon = { cols: 'cols', rows: 'rows', grid: 'grid', main: 'main' }[S.layout] || 'cols';
   const exts = S.extensions.filter((e) => e.enabled);
-  setHTML($('#footer'), icons
-    ? `<button class="ib" data-extmenu title="Extensions">${icon('puzzle')}</button>
-       <button class="ib ${shieldOff ? 'off' : ''}" data-shield title="${esc(shieldTitle)}">${icon(shieldOff ? 'shieldoff' : 'shield')}</button>
-       <button class="ib" data-act="cycle_layout" title="Disposition">${icon(layoutIcon)}</button>
-       <button class="ib" data-act="settings" title="Paramètres">${icon('gear')}</button>`
-    : `<div id="exts">${exts.slice(0, 5).map((e) => `<button class="ib" data-ext="${esc(e.id)}" title="${esc(e.name)}">${e.icon ? `<img src="${e.icon}">` : icon('puzzle')}</button>`).join('')}
-         <button class="ib" data-extmenu title="Extensions">${icon('puzzle')}</button></div>
-       <button class="ib shield ${shieldOff ? 'off' : ''}" data-shield title="${esc(shieldTitle)}">${icon(shieldOff ? 'shieldoff' : 'shield')}${blocked && !shieldOff ? `<span class="num">${blocked > 999 ? '999+' : blocked}</span>` : ''}</button>
-       <button class="ib" data-act="cycle_layout" title="Disposition du split">${icon(layoutIcon)}</button>
-       <button class="ib" data-act="settings" title="Paramètres">${icon('gear')}</button>`);
+  const fb = (attrs, ic, title, extra = '') => `<button class="fb" ${attrs} title="${esc(title)}">${ic}${extra}</button>`;
+  const shield = fb(`data-shield aria-pressed="${!shieldOff}"`, icon(shieldOff ? 'shieldoff' : 'shield'), shieldTitle,
+    blocked && !shieldOff && !icons ? `<span class="num">${blocked > 999 ? '999+' : blocked}</span>` : '');
+  setHTML($('#footer'), (icons
+    ? fb('data-extmenu', icon('puzzle'), 'Extensions') + shield
+    : `<div id="exts">${exts.slice(0, top ? 3 : 5).map((e) => fb(`data-ext="${esc(e.id)}"`, e.icon ? `<img src="${e.icon}" alt="">` : icon('puzzle'), e.name)).join('')}
+         ${fb('data-extmenu', icon('puzzle'), 'Extensions')}</div>` + shield)
+    + fb('data-act="cycle_layout"', icon(layoutIcon), `Disposition des panneaux : ${layoutNames[S.layout] || S.layout}`)
+    + fb('data-act="settings"', icon('gear'), 'Paramètres')
+    + (top ? winCtl() : ''));
 }
 
 // ---------------------------------------------------------------- panneaux
@@ -381,7 +477,8 @@ function drawPanes() {
   let html = '';
   // Le panneau en haut à droite accueille les boutons de fenêtre (sauf en mode compact : bande de titre).
   let ctlPane = -1;
-  if (!S.window.strip && !S.fullscreen && S.toolbar_h > 0) {
+  const topBar = S.sidebar.position === 'top' && S.sidebar.mode !== 'hidden';
+  if (!S.window.strip && !S.fullscreen && S.toolbar_h > 0 && !topBar && !S.home) {
     let best = -Infinity;
     S.panes.forEach((p, i) => { const score = p.frame.x + p.frame.w - p.frame.y * 1000; if (score > best) { best = score; ctlPane = i; } });
   }
@@ -410,6 +507,13 @@ function drawPanes() {
       html += `<div class="frame ${p.focused ? 'focused' : ''} ${multi ? 'multi' : ''}" data-pane="${i}"
         style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">${tb}</div>`;
     });
+    if (S.home) {
+      const f = S.home_frame;
+      const tb = S.toolbar_h > 0 ? `<div class="toolbar" data-drag>
+          <div class="homebar" data-act="new_tab">${icon('search')}<span>Rechercher ou saisir une adresse</span></div>
+          ${!S.window.strip && !topBar ? winCtl() : ''}</div>` : '';
+      html += `<div class="frame focused" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">${tb}</div>`;
+    }
     S.splitters.forEach((s) => {
       html += `<div class="splitter ${s.kind}" data-split="${s.kind}" data-index="${s.index}"
         style="left:${s.r.x}px;top:${s.r.y}px;width:${s.r.w}px;height:${s.r.h}px"></div>`;
@@ -516,7 +620,8 @@ function extMenu(x, y) {
 }
 
 // ---------------------------------------------------------------- évènements
-const INTERACTIVE = 'button,input,select,textarea,a,[data-tab],[data-fhead],.ess,[data-split],#resizer,.edge,.url,#newtab,.tab,.fic';
+const INTERACTIVE = 'button,input,select,textarea,a,[data-tab],[data-fhead],.ess,[data-split],#resizer,.edge,.url,#newtab,.tab,.fic,.homebar,.sghead';
+const isTopBar = (el) => S && S.sidebar.position === 'top' && el.closest('#sidebar');
 
 document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('input')) return;
@@ -570,7 +675,7 @@ document.addEventListener('auxclick', (e) => {
 });
 
 document.addEventListener('dblclick', (e) => {
-  if (e.target.closest('[data-drag]') && !e.target.closest(INTERACTIVE)) return send('win_max');
+  if ((e.target.closest('[data-drag]') || isTopBar(e.target)) && !e.target.closest(INTERACTIVE)) return send('win_max');
   const fh = e.target.closest('.fhead');
   if (fh && !e.target.closest('input,button')) { renaming = Number(fh.dataset.fhead); draw(); return; }
   if (e.target.closest('#tree') && !e.target.closest('[data-tab],[data-fhead]')) send('new_tab');
@@ -604,7 +709,7 @@ document.addEventListener('pointerdown', (e) => {
   const edge = e.target.closest('.edge');
   if (edge) { e.preventDefault(); return send('resize', { dir: edge.dataset.dir }); }
   if (e.target.closest(INTERACTIVE)) return;
-  if (e.target.closest('[data-drag]') || e.target === document.body || e.target.id === 'panes') {
+  if (e.target.closest('[data-drag]') || e.target === document.body || e.target.id === 'panes' || isTopBar(e.target)) {
     // Le déplacement ne commence qu'après un petit mouvement : un simple clic ou un
     // double-clic (agrandir / restaurer) ne déclenche jamais de déplacement parasite.
     if (e.detail > 1) return;
@@ -699,7 +804,8 @@ function dropTarget(x, y) {
     const id = Number(tab.dataset.tab);
     const folderEl = tab.parentElement.closest('.folder');
     const folder = folderEl ? Number(folderEl.dataset.folder) : null;
-    if (y < r.top + r.height / 2) return { type: 'before', el: tab, before: id, folder, cls: 'drop-before' };
+    const firstHalf = S.sidebar.position === 'top' ? x < r.left + r.width / 2 : y < r.top + r.height / 2;
+    if (firstHalf) return { type: 'before', el: tab, before: id, folder, cls: 'drop-before' };
     let next = tab.nextElementSibling;
     while (next && !next.classList.contains('tab')) next = next.nextElementSibling;
     return next ? { type: 'before', el: next, before: Number(next.dataset.tab), folder, cls: 'drop-before' }
