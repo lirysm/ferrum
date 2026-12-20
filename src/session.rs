@@ -386,6 +386,38 @@ impl History {
         hits.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         hits.into_iter().take(limit).map(|(_, e)| e).collect()
     }
+
+    pub fn remove_url(&mut self, url: &str) {
+        self.entries.retain(|e| e.url != url);
+    }
+
+    /// Supprime les entrées dont la dernière visite se situe dans `[from, to]`. Renvoie le nombre supprimé.
+    pub fn remove_range(&mut self, from: u64, to: u64) -> usize {
+        let before = self.entries.len();
+        self.entries.retain(|e| e.last < from || e.last > to);
+        before - self.entries.len()
+    }
+
+    /// Recherche chronologique avec filtre optionnel de dates (`from` / `to` en secondes Unix).
+    pub fn query(&self, q: &str, from: Option<u64>, to: Option<u64>, limit: usize) -> Vec<&HistoryEntry> {
+        let q = q.to_lowercase();
+        let words: Vec<&str> = q.split_whitespace().collect();
+        let mut hits: Vec<&HistoryEntry> = self
+            .entries
+            .iter()
+            .filter(|e| from.is_none_or(|f| e.last >= f) && to.is_none_or(|t| e.last <= t))
+            .filter(|e| {
+                if words.is_empty() {
+                    return true;
+                }
+                let hay = format!("{} {}", e.url.to_lowercase(), e.title.to_lowercase());
+                words.iter().all(|w| hay.contains(w))
+            })
+            .collect();
+        hits.sort_by_key(|e| std::cmp::Reverse(e.last));
+        hits.truncate(limit);
+        hits
+    }
 }
 
 pub fn now_secs() -> u64 {
@@ -443,5 +475,20 @@ mod tests {
         assert_eq!(s.tab(t).unwrap().folder, Some(f));
         let closed = s.remove_folder(f, true);
         assert_eq!(closed, vec![t]);
+    }
+
+    #[test]
+    fn history_ops() {
+        let mut h = History::default();
+        h.entries.push(HistoryEntry { url: "https://a.test".into(), title: "Alpha".into(), visits: 2, last: 100 });
+        h.entries.push(HistoryEntry { url: "https://b.test".into(), title: "Beta".into(), visits: 1, last: 200 });
+        h.entries.push(HistoryEntry { url: "https://c.test".into(), title: "Gamma".into(), visits: 5, last: 300 });
+        assert_eq!(h.query("", Some(150), Some(250), 10).len(), 1);
+        assert_eq!(h.query("alpha", None, None, 10)[0].url, "https://a.test");
+        h.remove_url("https://b.test");
+        assert_eq!(h.entries.len(), 2);
+        assert_eq!(h.remove_range(100, 150), 1);
+        assert_eq!(h.entries.len(), 1);
+        assert_eq!(h.entries[0].url, "https://c.test");
     }
 }

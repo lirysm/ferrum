@@ -13,8 +13,10 @@
 #![windows_subsystem = "windows"]
 
 mod blocker;
+mod bookmarks;
 mod config;
 mod extensions;
+mod profiles;
 mod session;
 mod shortcuts;
 mod wv;
@@ -37,8 +39,10 @@ use wry::http::{Request, Response};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use blocker::Blocker;
+use bookmarks::Bookmarks;
 use config::{Config, ACTIONS};
 use extensions::{ExtInfo, ExtRegistry};
+use profiles::ProfileStore;
 use session::{History, Id, Session, MAX_PANES};
 use shortcuts::Keymap;
 use wv::AdblockShared;
@@ -71,6 +75,7 @@ pub enum UserEvent {
     PopupSize(f64, f64),
     Focused(Id),
     UiFocused,
+    DevToolsReady(Id, Option<String>),
     Tick,
 }
 
@@ -82,13 +87,15 @@ const UI_HTML: &str = include_str!("../ui/shell.html");
 const PALETTE_HTML: &str = include_str!("../ui/palette.html");
 const NEWTAB_HTML: &str = include_str!("../ui/newtab.html");
 const SETTINGS_HTML: &str = include_str!("../ui/settings.html");
+const BOOKMARKS_HTML: &str = include_str!("../ui/bookmarks.html");
+const HISTORY_HTML: &str = include_str!("../ui/history.html");
 const COMMON_CSS: &str = include_str!("../ui/common.css");
 const ICON_SVG: &str = include_str!("../ui/icon.svg");
 const ICONS_JS: &str = include_str!("../ui/icons.js");
 
 /// Images de fond importées par l'utilisateur (dossier `backgrounds` du profil).
-fn backgrounds_dir() -> PathBuf {
-    config::profile_dir().join("backgrounds")
+fn backgrounds_dir(profile: &Path) -> PathBuf {
+    profile.join("backgrounds")
 }
 
 fn image_mime(name: &str) -> &'static str {
@@ -102,12 +109,12 @@ fn image_mime(name: &str) -> &'static str {
     }
 }
 
-fn serve(_: wry::WebViewId, req: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+fn serve(profile: &Path, _: wry::WebViewId, req: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let path = req.uri().path().to_string();
     if let Some(name) = path.strip_prefix("/bg/") {
         // Seulement un nom de fichier simple, jamais de chemin.
         let ok = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !name.starts_with('.');
-        if let Some(bytes) = ok.then(|| std::fs::read(backgrounds_dir().join(name)).ok()).flatten() {
+        if let Some(bytes) = ok.then(|| std::fs::read(backgrounds_dir(profile).join(name)).ok()).flatten() {
             return Response::builder()
                 .header("Content-Type", image_mime(name))
                 .header("Cache-Control", "max-age=31536000")
@@ -120,6 +127,8 @@ fn serve(_: wry::WebViewId, req: Request<Vec<u8>>) -> Response<Cow<'static, [u8]
         "/palette" => ("text/html", PALETTE_HTML),
         "/newtab" | "/" => ("text/html", NEWTAB_HTML),
         "/settings" | "/extensions" => ("text/html", SETTINGS_HTML),
+        "/bookmarks" => ("text/html", BOOKMARKS_HTML),
+        "/history" => ("text/html", HISTORY_HTML),
         "/common.css" => ("text/css", COMMON_CSS),
         "/icons.js" => ("text/javascript", ICONS_JS),
         "/icon.svg" | "/favicon.ico" => ("image/svg+xml", ICON_SVG),
@@ -167,6 +176,10 @@ fn internal_title(url: &str) -> Option<&'static str> {
         Some("Paramètres")
     } else if u.starts_with("ferrum://extensions") {
         Some("Extensions")
+    } else if u.starts_with("ferrum://bookmarks") {
+        Some("Favoris")
+    } else if u.starts_with("ferrum://history") {
+        Some("Historique")
     } else {
         None
     }
@@ -248,6 +261,10 @@ struct Layout {
     splitters: Vec<Splitter>,
     /// Bande de titre (mode compact)
     strip: Option<R>,
+    /// Barre de favoris optionnelle
+    bm_bar: Option<R>,
+    /// Panneau DevTools ancré
+    devtools: Option<R>,
 }
 
 /// Largeur de la barre latérale en mode « icônes ».
@@ -256,6 +273,10 @@ const ICON_RAIL: f64 = 52.0;
 const TOPBAR_H: f64 = 40.0;
 /// Hauteur de la bande de titre en mode compact.
 const STRIP_H: f64 = 34.0;
+/// Hauteur de la barre de favoris.
+const BM_BAR_H: f64 = 30.0;
+/// Hauteur de l'en-tête du panneau DevTools intégré.
+const DT_HEAD_H: f64 = 28.0;
 /// Marge minimale autour du contenu pour pouvoir redimensionner la fenêtre.
 const RESIZE_MARGIN: f64 = 5.0;
 
@@ -310,11 +331,81 @@ struct Live {
     suspended: bool,
 }
 
+struct LaunchOpts {
+    base_dir: PathBuf,
+    profile_id: String,
+    profile_dir: PathBuf,
+    profiles: ProfileStore,
+    private: bool,
+}
+
+fn parse_launch_opts() -> LaunchOpts {
+    let mut args = std::env::args().skip(1);
+    let mut private = false;
+    let mut req_profile: Option<String> = None;
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--private" => private = true,
+            "--profile" => req_profile = args.next(),
+            _ => {}
+        }
+    }
+    let base_dir = profiles::base_dir();
+    let _ = std::fs::create_dir_all(&base_dir);
+    if std::env::var_os("FERRUM_PROFILE").is_some() && req_profile.is_none() {
+        let profiles = ProfileStore::load(&base_dir);
+        let profile_id = profiles.active.clone();
+        return LaunchOpts {
+            profile_dir: base_dir.clone(),
+            base_dir,
+            profile_id,
+            profiles,
+            private,
+        };
+    }
+    let mut profiles = ProfileStore::load(&base_dir);
+    let profile_id = req_profile
+        .filter(|id| profiles.get(id).is_some())
+        .unwrap_or_else(|| profiles.active.clone());
+    if !private && profiles.active != profile_id {
+        profiles.active = profile_id.clone();
+        profiles.save(&base_dir);
+    }
+    let profile_dir = profiles.resolve_dir(&base_dir, &profile_id);
+    let _ = std::fs::create_dir_all(&profile_dir);
+    LaunchOpts { base_dir, profile_id, profile_dir, profiles, private }
+}
+
+fn cleanup_stale_private_dirs() {
+    let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.starts_with("ferrum-private-") {
+            continue;
+        }
+        let stale = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
+            .is_some_and(|age| age > Duration::from_secs(3600));
+        if stale {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
 struct App {
+    base_dir: PathBuf,
+    profile_id: String,
+    profiles: ProfileStore,
+    private: bool,
+    private_temp_dir: Option<PathBuf>,
     profile: PathBuf,
     cfg: Config,
     session: Session,
     history: History,
+    bookmarks: Bookmarks,
     window: Window,
     proxy: EventLoopProxy<UserEvent>,
     ctx: WebContext,
@@ -335,6 +426,12 @@ struct App {
     popup: Option<WebView>,
     /// Page d'accueil : n'est pas un onglet, affichée quand aucun onglet n'est ouvert
     home: Option<WebView>,
+    /// Panneau DevTools intégré
+    debug_port: u16,
+    startup_gpu: String,
+    devtools_open: bool,
+    devtools_target: Option<Id>,
+    devtools_wv: Option<WebView>,
     /// Dossier dans lequel créer l'onglet issu de la barre d'adresse
     palette_folder: Option<Id>,
     popup_opened_at: Instant,
@@ -353,6 +450,7 @@ struct App {
     session_dirty: bool,
     config_dirty: bool,
     history_dirty: bool,
+    bookmarks_dirty: bool,
     fullscreen_tab: Option<Id>,
     window_fullscreen: bool,
     sidebar_peek: bool,
@@ -365,7 +463,20 @@ struct App {
     user_content: String,
 }
 
-fn browser_args(cfg: &Config) -> String {
+fn parse_debug_port(extra_args: &str) -> Option<u16> {
+    for tok in extra_args.split_whitespace() {
+        if let Some(p) = tok.strip_prefix("--remote-debugging-port=") {
+            if let Ok(port) = p.parse::<u16>() {
+                if port > 0 {
+                    return Some(port);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn browser_args(cfg: &Config, debug_port: u16) -> String {
     let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
     a.push_str(" --autoplay-policy=no-user-gesture-required");
     if cfg.smooth_scrolling {
@@ -373,6 +484,14 @@ fn browser_args(cfg: &Config) -> String {
     }
     if cfg.force_dark_pages {
         a.push_str(" --enable-features=WebContentsForceDark");
+    }
+    match cfg.gpu_preference.as_str() {
+        "low_power" => a.push_str(" --force_low_power_gpu"),
+        "high_performance" => a.push_str(" --force_high_performance_gpu"),
+        _ => {}
+    }
+    if debug_port != 0 && !cfg.extra_browser_args.contains("--remote-debugging-port") {
+        a.push_str(&format!(" --remote-debugging-port={debug_port} --remote-allow-origins=*"));
     }
     if !cfg.extra_browser_args.trim().is_empty() {
         a.push(' ');
@@ -392,24 +511,46 @@ fn parse_hex_color(s: &str) -> (u8, u8, u8, u8) {
 }
 
 impl App {
-    fn new(window: Window, proxy: EventLoopProxy<UserEvent>) -> anyhow::Result<Self> {
-        let profile = config::profile_dir();
+    fn new(window: Window, proxy: EventLoopProxy<UserEvent>, opts: LaunchOpts) -> anyhow::Result<Self> {
+        cleanup_stale_private_dirs();
+        let profile = opts.profile_dir.clone();
+        let private = opts.private;
         std::fs::create_dir_all(profile.join("extensions"))?;
         std::fs::create_dir_all(profile.join("chrome"))?;
         let cfg = Config::load(&profile);
-        cfg.save(&profile);
-        let mut session = if cfg.restore_session { Session::load(&profile) } else { Session::default() };
-        if !cfg.restore_session {
+        if !private {
+            cfg.save(&profile);
+        }
+        let startup_gpu = cfg.gpu_preference.clone();
+        let mut session = if !private && cfg.restore_session { Session::load(&profile) } else { Session::default() };
+        if !cfg.restore_session || private {
             session.panes.clear();
         }
-        let history = History::load(&profile);
+        let history = if private { History::default() } else { History::load(&profile) };
+        let bookmarks = Bookmarks::load(&profile);
         let keymap = Rc::new(RefCell::new(Keymap::from_config(&cfg.keybindings)));
         let user_chrome = std::fs::read_to_string(profile.join("chrome").join("userChrome.css")).unwrap_or_default();
         let user_content = std::fs::read_to_string(profile.join("chrome").join("userContent.css")).unwrap_or_default();
 
-        let mut ctx = WebContext::new(Some(profile.join("webview2")));
+        let debug_port = parse_debug_port(&cfg.extra_browser_args).unwrap_or_else(|| {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|l| l.local_addr())
+                .map(|a| a.port())
+                .unwrap_or(0)
+        });
+
+        let private_temp_dir = if private {
+            let td = std::env::temp_dir().join(format!("ferrum-private-{}-{}", std::process::id(), session::now_secs()));
+            let _ = std::fs::create_dir_all(&td);
+            Some(td)
+        } else {
+            None
+        };
+        let wv_data_dir = private_temp_dir.clone().unwrap_or_else(|| profile.join("webview2"));
+        let mut ctx = WebContext::new(Some(wv_data_dir));
         let size = window.inner_size().to_logical::<f64>(window.scale_factor());
         let p = proxy.clone();
+        let prof_serve = profile.clone();
         let (r, g, b, a) = parse_hex_color(&cfg.theme.bg);
         let ui = WebViewBuilder::new_with_web_context(&mut ctx)
             .with_url("ferrum://localhost/ui")
@@ -417,7 +558,7 @@ impl App {
                 position: LogicalPosition::new(0.0, 0.0).into(),
                 size: LogicalSize::new(size.width, size.height).into(),
             })
-            .with_custom_protocol("ferrum".into(), serve)
+            .with_custom_protocol("ferrum".into(), move |id, req| serve(&prof_serve, id, req))
             .with_ipc_handler(move |req| {
                 let _ = p.send_event(UserEvent::UiIpc(req.into_body()));
             })
@@ -426,7 +567,7 @@ impl App {
             .with_hotkeys_zoom(false)
             .with_devtools(true)
             .with_browser_extensions_enabled(true)
-            .with_additional_browser_args(browser_args(&cfg))
+            .with_additional_browser_args(browser_args(&cfg, debug_port))
             .with_default_context_menus(cfg!(debug_assertions))
             .with_theme(if cfg.theme.mode == "light" { wry::Theme::Light } else { wry::Theme::Dark })
             .build_as_child(&window)?;
@@ -444,10 +585,16 @@ impl App {
         let ext = ExtRegistry::load(&profile);
 
         let mut app = App {
+            base_dir: opts.base_dir,
+            profile_id: opts.profile_id,
+            profiles: opts.profiles,
+            private,
+            private_temp_dir,
             profile,
             cfg,
             session,
             history,
+            bookmarks,
             window,
             proxy,
             ctx,
@@ -464,6 +611,11 @@ impl App {
             popup_anchor: (10.0, 10.0),
             popup: None,
             home: None,
+            debug_port,
+            startup_gpu,
+            devtools_open: false,
+            devtools_target: None,
+            devtools_wv: None,
             palette_folder: None,
             popup_opened_at: Instant::now(),
             refocus_at: None,
@@ -481,6 +633,7 @@ impl App {
             session_dirty: false,
             config_dirty: false,
             history_dirty: false,
+            bookmarks_dirty: false,
             fullscreen_tab: None,
             window_fullscreen: false,
             sidebar_peek: false,
@@ -492,7 +645,7 @@ impl App {
             user_chrome,
             user_content,
         };
-        if app.cfg.adblock.enabled && stale {
+        if !app.private && app.cfg.adblock.enabled && stale {
             app.rebuild_adblock(false);
         }
         // Aucun onglet : on affiche la page d'accueil, sans créer d'onglet.
@@ -547,7 +700,7 @@ impl App {
         let t = &self.cfg.theme;
         if self.fullscreen_tab.is_some() {
             let full = R { x: 0.0, y: 0.0, w, h };
-            return Layout { sidebar: R::default(), area: full, frames: vec![full], splitters: vec![], strip: None };
+            return Layout { sidebar: R::default(), area: full, frames: vec![full], splitters: vec![], strip: None, bm_bar: None, devtools: None };
         }
         let g = t.gap.max(0.0);
         // Hors plein écran, on garde une marge pour attraper les bords et redimensionner la fenêtre.
@@ -562,7 +715,7 @@ impl App {
             let bh = if self.sidebar_mode() == "hidden" { 0.0 } else { TOPBAR_H };
             // Masquée : bande de titre pour garder déplacement et boutons de fenêtre.
             let strip_h = if bh == 0.0 { STRIP_H } else { 0.0 };
-            let top = bh.max(strip_h) + if bh > 0.0 { 0.0 } else { 0.0 };
+            let top = bh.max(strip_h);
             let area = R { x: o, y: top, w: (w - 2.0 * o).max(50.0), h: (h - top - o).max(50.0) };
             let strip = (strip_h > 0.0).then_some(R { x: o, y: 0.0, w: area.w, h: strip_h });
             let sidebar = R { x: 0.0, y: 0.0, w, h: bh };
@@ -585,8 +738,34 @@ impl App {
         self.layout_panes(sidebar, area, strip, g)
     }
 
-    /// Découpe la zone de contenu en panneaux selon la disposition choisie.
-    fn layout_panes(&self, sidebar: R, area: R, strip: Option<R>, g: f64) -> Layout {
+    /// Découpe la zone de contenu en barre de favoris, panneau DevTools et panneaux de navigation.
+    fn layout_panes(&self, sidebar: R, mut area: R, strip: Option<R>, g: f64) -> Layout {
+        let mut bm_bar = None;
+        if self.cfg.show_bookmarks_bar && self.fullscreen_tab.is_none() {
+            bm_bar = Some(R { x: area.x, y: area.y, w: area.w, h: BM_BAR_H });
+            area.y += BM_BAR_H + g;
+            area.h = (area.h - BM_BAR_H - g).max(50.0);
+        }
+        let mut devtools = None;
+        let mut extra_splitters = vec![];
+        if self.devtools_open && self.devtools_wv.is_some() && self.fullscreen_tab.is_none() {
+            let frac = self.cfg.devtools_size.clamp(0.15, 0.75);
+            if self.cfg.devtools_dock == "right" {
+                let avail = (area.w - g).max(100.0);
+                let dt_w = (avail * frac).clamp(240.0, (avail - 200.0).max(240.0));
+                let pw = (avail - dt_w).max(100.0);
+                devtools = Some(R { x: area.x + pw + g, y: area.y, w: dt_w, h: area.h });
+                extra_splitters.push(Splitter { kind: "dt_x", index: 0, r: R { x: area.x + pw, y: area.y, w: g, h: area.h } });
+                area.w = pw;
+            } else {
+                let avail = (area.h - g).max(100.0);
+                let dt_h = (avail * frac).clamp(150.0, (avail - 160.0).max(150.0));
+                let ph = (avail - dt_h).max(100.0);
+                devtools = Some(R { x: area.x, y: area.y + ph + g, w: area.w, h: dt_h });
+                extra_splitters.push(Splitter { kind: "dt_y", index: 0, r: R { x: area.x, y: area.y + ph, w: area.w, h: g } });
+                area.h = ph;
+            }
+        }
         let n = self.session.panes.len().max(1);
         let mut frames = vec![];
         let mut splitters = vec![];
@@ -650,7 +829,8 @@ impl App {
                 }
             }
         }
-        Layout { sidebar, area, frames, splitters, strip }
+        splitters.extend(extra_splitters);
+        Layout { sidebar, area, frames, splitters, strip, bm_bar, devtools }
     }
 
     fn toolbar_h(&self) -> f64 {
@@ -676,11 +856,13 @@ impl App {
         let p_ipc = self.proxy.clone();
         let p_new = self.proxy.clone();
         let (r, g, b, a) = parse_hex_color(&self.cfg.theme.bg);
+        let prof_serve = self.profile.clone();
         let mut builder = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_url(url)
             .with_visible(false)
             .with_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(100.0, 100.0).into() })
-            .with_custom_protocol("ferrum".into(), serve)
+            .with_custom_protocol("ferrum".into(), move |wid, req| serve(&prof_serve, wid, req))
+            .with_incognito(self.private)
             .with_ipc_handler(move |req| {
                 let uri = req.uri().to_string();
                 let _ = p_ipc.send_event(UserEvent::PageIpc(id, uri, req.into_body()));
@@ -793,6 +975,17 @@ impl App {
         } else if let Some(h) = &self.home {
             let _ = h.set_visible(false);
         }
+        // DevTools intégrés
+        if let (Some(dt_r), Some(dt)) = (lay.devtools, &self.devtools_wv) {
+            let b = self.cfg.theme.pane_border.clamp(0.0, 4.0);
+            let _ = dt.set_bounds(Rect {
+                position: LogicalPosition::new(dt_r.x + b, dt_r.y + DT_HEAD_H).into(),
+                size: LogicalSize::new((dt_r.w - 2.0 * b).max(10.0), (dt_r.h - DT_HEAD_H - b).max(10.0)).into(),
+            });
+            let _ = dt.set_visible(true);
+        } else if let Some(dt) = &self.devtools_wv {
+            let _ = dt.set_visible(false);
+        }
         wv::lower(&self.ui);
         self.position_palette();
         self.update_title();
@@ -808,10 +1001,12 @@ impl App {
         let p_ipc = self.proxy.clone();
         let p_nav = self.proxy.clone();
         let (r, g, b, a) = parse_hex_color(&self.cfg.theme.bg);
+        let prof_serve = self.profile.clone();
         let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_url("ferrum://localhost/newtab")
             .with_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(100.0, 100.0).into() })
-            .with_custom_protocol("ferrum".into(), serve)
+            .with_custom_protocol("ferrum".into(), move |wid, req| serve(&prof_serve, wid, req))
+            .with_incognito(self.private)
             .with_ipc_handler(move |req| {
                 let uri = req.uri().to_string();
                 let _ = p_ipc.send_event(UserEvent::PageIpc(HOME_ID, uri, req.into_body()));
@@ -865,7 +1060,12 @@ impl App {
             .and_then(|id| self.session.tab(id))
             .map(|t| if t.title.is_empty() { to_display_url(&t.url) } else { t.title.clone() })
             .unwrap_or_default();
-        self.window.set_title(&if title.is_empty() { "Ferrum".to_string() } else { format!("{title} — Ferrum") });
+        let suffix = if self.private { " — Ferrum (Navigation privée)" } else { " — Ferrum" };
+        self.window.set_title(&if title.is_empty() {
+            if self.private { "Ferrum (Navigation privée)".to_string() } else { "Ferrum".to_string() }
+        } else {
+            format!("{title}{suffix}")
+        });
     }
 
     // ----- opérations sur les onglets --------------------------------------
@@ -913,6 +1113,9 @@ impl App {
         self.session.close_tab(id);
         self.views.remove(&id);
         self.adblock.counts.borrow_mut().remove(&id);
+        if self.devtools_target == Some(id) {
+            self.close_devtools();
+        }
         // Dernier onglet fermé : retour à la page d'accueil (aucun onglet n'est créé).
         if !self.session.tabs.is_empty() && self.session.panes.is_empty() {
             let first = self.session.visual_order()[0];
@@ -1121,14 +1324,22 @@ impl App {
                 let _ = self.ui.evaluate_script(&format!("ferrum.renameFolder({id})"));
                 let _ = self.ui.focus();
             }
+            "new_private_window" => self.spawn_instance(&self.profile_id.clone(), true),
+            "bookmark_tab" => {
+                let (w, _) = self.logical_size();
+                self.toggle_bookmark_popup(active, (w - 300.0).max(20.0), 64.0);
+            }
+            "bookmarks" => self.open_internal("ferrum://bookmarks"),
+            "toggle_bookmarks_bar" => {
+                self.cfg.show_bookmarks_bar = !self.cfg.show_bookmarks_bar;
+                self.config_dirty = true;
+                self.relayout();
+            }
+            "history" => self.open_internal("ferrum://history"),
             "toggle_adblock_site" => self.toggle_adblock_site(),
             "extensions" => self.open_internal("ferrum://settings#extensions"),
             "settings" => self.open_internal("ferrum://settings"),
-            "devtools" => {
-                if let Some(v) = self.active_view() {
-                    v.open_devtools();
-                }
-            }
+            "devtools" => self.toggle_devtools(),
             "fullscreen" => {
                 self.window_fullscreen = !self.window_fullscreen;
                 self.window.set_fullscreen(if self.window_fullscreen { Some(Fullscreen::Borderless(None)) } else { None });
@@ -1309,12 +1520,13 @@ impl App {
         if self.palette.is_none() {
             let p = self.proxy.clone();
             let r = self.palette_rect();
+            let prof_serve = self.profile.clone();
             let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
                 .with_url("ferrum://localhost/palette")
                 .with_bounds(Rect { position: LogicalPosition::new(r.x, r.y).into(), size: LogicalSize::new(r.w, r.h).into() })
                 .with_visible(false)
                 .with_transparent(false)
-                .with_custom_protocol("ferrum".into(), serve)
+                .with_custom_protocol("ferrum".into(), move |wid, req| serve(&prof_serve, wid, req))
                 .with_ipc_handler(move |req| {
                     let _ = p.send_event(UserEvent::PaletteIpc(req.into_body()));
                 })
@@ -1448,9 +1660,201 @@ impl App {
             .into_iter()
             .map(|e| json!({"url": e.url, "title": e.title}))
             .collect();
+        let bms: Vec<Value> = self
+            .bookmarks
+            .search(q, 5)
+            .into_iter()
+            .map(|b| json!({"url": b.url, "title": b.title}))
+            .collect();
         if let Some(p) = &self.palette {
-            let _ = p.evaluate_script(&format!("palette.history({}, {})", js_str(q), Value::Array(hist)));
+            let _ = p.evaluate_script(&format!("palette.history({}, {}, {})", js_str(q), Value::Array(hist), Value::Array(bms)));
         }
+    }
+
+    // ----- profils, favoris, historique, DevTools intégrés --------------------
+
+    fn spawn_instance(&self, profile_id: &str, private: bool) {
+        if let Ok(exe) = std::env::current_exe() {
+            let mut cmd = std::process::Command::new(exe);
+            if private {
+                cmd.arg("--private");
+            }
+            cmd.args(["--profile", profile_id]);
+            let _ = cmd.spawn();
+        }
+    }
+
+    fn toggle_bookmark_popup(&mut self, tab_id: Option<Id>, x: f64, y: f64) {
+        let Some(id) = tab_id else { return };
+        let Some(tab) = self.session.tab(id) else { return };
+        let url = to_display_url(&tab.url);
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return;
+        }
+        let title = if tab.title.is_empty() { url.clone() } else { tab.title.clone() };
+        let bm_id = match self.bookmarks.find_url(&url) {
+            Some(existing) => existing.id,
+            None => {
+                let new_id = self.bookmarks.add(None, &title, &url);
+                self.bookmarks_dirty = true;
+                if !self.private {
+                    self.bookmarks.save(&self.profile);
+                    self.bookmarks_dirty = false;
+                }
+                self.ui_dirty = true;
+                self.broadcast_bookmarks();
+                new_id
+            }
+        };
+        let Some(bm) = self.bookmarks.items.iter().find(|b| b.id == bm_id).cloned() else { return };
+        let folders: Vec<Value> = self
+            .bookmarks
+            .items
+            .iter()
+            .filter(|b| b.is_folder())
+            .map(|f| json!({"id": f.id, "parent": f.parent, "title": f.title}))
+            .collect();
+        let payload = json!({
+            "mode": "bookmark",
+            "id": bm.id,
+            "title": bm.title,
+            "parent": bm.parent,
+            "folders": folders,
+            "theme": self.theme_vars(),
+            "user_chrome": self.user_chrome,
+        });
+        self.show_overlay(payload, x, y, 280.0, 220.0, None);
+    }
+
+    fn send_bookmarks(&self, id: Id, notice: Option<&str>) {
+        let Some(v) = self.view_of(id) else { return };
+        let mut sources: Vec<Value> = bookmarks::chromium_sources()
+            .into_iter()
+            .map(|(label, path)| json!({"kind": "chromium", "label": label, "path": path.to_string_lossy()}))
+            .collect();
+        for p in bookmarks::firefox_sources() {
+            sources.push(json!({"kind": "firefox", "label": "Firefox", "path": p.to_string_lossy()}));
+        }
+        let payload = json!({
+            "items": self.bookmarks.items,
+            "sources": sources,
+            "show_bar": self.cfg.show_bookmarks_bar,
+            "notice": notice,
+        });
+        let _ = v.evaluate_script(&format!("window.ferrumBookmarks && ferrumBookmarks.load({payload})"));
+    }
+
+    fn broadcast_bookmarks(&self) {
+        let ids: Vec<Id> = self
+            .views
+            .iter()
+            .filter(|(_, l)| l.snap.url.starts_with(&format!("{INTERNAL}bookmarks")))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in ids {
+            self.send_bookmarks(id, None);
+        }
+    }
+
+    fn send_history(&self, id: Id, q: &str, from: Option<u64>, to: Option<u64>) {
+        let Some(v) = self.view_of(id) else { return };
+        let entries: Vec<&session::HistoryEntry> = self.history.query(q, from, to, 500);
+        let payload = json!({ "entries": entries });
+        let _ = v.evaluate_script(&format!("window.ferrumHistory && ferrumHistory.load({payload})"));
+    }
+
+    fn toggle_devtools(&mut self) {
+        let target = self.session.active_tab().unwrap_or(HOME_ID);
+        if self.devtools_open && self.devtools_target == Some(target) {
+            self.close_devtools();
+            return;
+        }
+        self.open_devtools_for(target);
+    }
+
+    fn open_devtools_for(&mut self, target: Id) {
+        if self.view_of(target).is_none() {
+            return;
+        }
+        if self.debug_port == 0 {
+            if let Some(view) = self.view_of(target) {
+                view.open_devtools();
+            }
+            self.toast("DevTools ouverts dans une fenêtre séparée");
+            return;
+        }
+        self.devtools_target = Some(target);
+        let proxy = self.proxy.clone();
+        if let Some(view) = self.view_of(target) {
+            wv::get_target_id(view, move |tid| {
+                let _ = proxy.send_event(UserEvent::DevToolsReady(target, tid));
+            });
+        }
+    }
+
+    fn attach_devtools(&mut self, target: Id, target_id: Option<String>) {
+        let Some(tid) = target_id else {
+            // Repli : recherche dans /json/list en tâche de fond ou fenêtre native
+            if let Some(view) = self.view_of(target) {
+                let url = wv::snapshot(view).url;
+                let port = self.debug_port;
+                let proxy = self.proxy.clone();
+                if port != 0 {
+                    std::thread::spawn(move || {
+                        let found = crate::blocker::download_bytes(&format!("http://127.0.0.1:{port}/json/list"), 1024 * 1024)
+                            .ok()
+                            .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                            .and_then(|v| {
+                                v.as_array()?.iter().find(|t| t["url"].as_str() == Some(&url)).and_then(|t| t["id"].as_str().map(String::from))
+                            });
+                        if found.is_some() {
+                            let _ = proxy.send_event(UserEvent::DevToolsReady(target, found));
+                        }
+                    });
+                    return;
+                }
+                view.open_devtools();
+            }
+            return;
+        };
+        let dt_url = format!("devtools://devtools/bundled/inspector.html?ws=127.0.0.1:{}/devtools/page/{tid}", self.debug_port);
+        if let Some(dt) = &self.devtools_wv {
+            let _ = dt.load_url(&dt_url);
+        } else {
+            let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
+                .with_url(&dt_url)
+                .with_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(300.0, 200.0).into() })
+                .with_environment(self.env.clone())
+                .with_background_color(parse_hex_color(&self.cfg.theme.surface))
+                .with_clipboard(true)
+                .with_hotkeys_zoom(true)
+                .with_theme(if self.cfg.theme.mode == "light" { wry::Theme::Light } else { wry::Theme::Dark })
+                .build_as_child(&self.window);
+            match built {
+                Ok(v) => {
+                    wv::install_accelerators(&v, self.keymap.clone(), self.proxy.clone());
+                    self.devtools_wv = Some(v);
+                }
+                Err(e) => {
+                    eprintln!("devtools webview: {e}");
+                    if let Some(view) = self.view_of(target) {
+                        view.open_devtools();
+                    }
+                    return;
+                }
+            }
+        }
+        self.devtools_open = true;
+        self.devtools_target = Some(target);
+        self.relayout();
+    }
+
+    fn close_devtools(&mut self) {
+        self.devtools_open = false;
+        self.devtools_target = None;
+        self.devtools_wv = None;
+        self.relayout();
+        self.focus_active();
     }
 
     // ----- popup d'extension -----------------------------------------------
@@ -1485,6 +1889,7 @@ impl App {
             })
             .with_bounds(Rect { position: LogicalPosition::new(px, py).into(), size: LogicalSize::new(pw, ph).into() })
             .with_environment(self.env.clone())
+            .with_incognito(self.private)
             .with_browser_extensions_enabled(true)
             .with_devtools(true)
             .build_as_child(&self.window);
@@ -1667,6 +2072,7 @@ impl App {
                     "secure": url.starts_with("https://") || url.starts_with("ferrum://"),
                     "blocked": counts.get(id).copied().unwrap_or(0),
                     "adblock_off": blocker::is_allowlisted(&self.cfg.adblock, &url),
+                    "bookmarked": self.bookmarks.find_url(&url).is_some(),
                     "store_id": if url.contains("chromewebstore.google.com/detail/") { extensions::parse_store_id(&url) } else { None },
                 })
             })
@@ -1683,10 +2089,40 @@ impl App {
             .filter(|e| !e.meta.dir.is_empty())
             .map(|e| json!({"id": e.id, "name": e.name, "icon": e.meta.icon, "enabled": e.enabled, "popup": !e.meta.popup.is_empty()}))
             .collect();
+        let bm_bar_items: Vec<Value> = if self.cfg.show_bookmarks_bar {
+            self.bookmarks
+                .items
+                .iter()
+                .filter(|b| b.parent.is_none())
+                .map(|b| json!({"id": b.id, "title": b.title, "url": b.url, "folder": b.is_folder()}))
+                .collect()
+        } else {
+            vec![]
+        };
+        let dt_info = if self.devtools_open {
+            let title = self
+                .devtools_target
+                .and_then(|id| if id == HOME_ID { Some("Accueil".into()) } else { self.session.tab(id).map(|t| t.title.clone()) })
+                .unwrap_or_default();
+            lay.devtools.map(|r| json!({"rect": r.json(), "dock": self.cfg.devtools_dock, "title": title}))
+        } else {
+            None
+        };
+        let pinfo = self.profiles.current(&self.profile_id);
         let toast = self.toast.as_ref().filter(|(_, t)| t.elapsed() < Duration::from_secs(3)).map(|(m, _)| m.clone());
         json!({
             "theme": self.theme_vars(),
             "user_chrome": self.user_chrome,
+            "private": self.private,
+            "profile": {
+                "id": pinfo.id,
+                "name": pinfo.name,
+                "color": pinfo.color,
+                "icon": pinfo.icon,
+            },
+            "bm_bar": lay.bm_bar.map(|r| r.json()),
+            "bookmarks_bar": bm_bar_items,
+            "devtools": dt_info,
             "sidebar": {
                 "visible": self.sidebar_visible(),
                 "mode": self.sidebar_mode(),
@@ -1768,6 +2204,9 @@ impl App {
     }
 
     fn save_all(&mut self) {
+        if self.private {
+            return;
+        }
         // Mémorise l'URL courante des onglets chargés
         for (id, live) in &self.views {
             if !live.snap.url.is_empty() {
@@ -1779,10 +2218,12 @@ impl App {
         self.session.save(&self.profile);
         self.cfg.save(&self.profile);
         self.history.save(&self.profile);
+        self.bookmarks.save(&self.profile);
         self.ext.save(&self.profile);
         self.session_dirty = false;
         self.config_dirty = false;
         self.history_dirty = false;
+        self.bookmarks_dirty = false;
     }
 
     fn apply_color_scheme(&self) {
@@ -1799,6 +2240,9 @@ impl App {
             "presets": config::theme_presets(),
             "actions": actions,
             "extensions": exts,
+            "profiles": self.profiles.profiles,
+            "profile_id": self.profile_id,
+            "gpu_restart_needed": self.cfg.gpu_preference != self.startup_gpu,
             "adblock_report": self.adblock_report,
             "adblock_building": self.adblock_building,
             "adblock_total": *self.adblock.total.borrow(),
@@ -1828,6 +2272,7 @@ impl App {
     fn hello_data(&self) -> Value {
         json!({
             "theme": self.theme_vars(),
+            "private": self.private,
             "speed_dial": self.cfg.speed_dial,
             "newtab": self.cfg.newtab,
             "settings_background": self.cfg.settings_background,
@@ -1921,7 +2366,7 @@ impl App {
                     l.loading = loading;
                 }
                 self.update_tab_state(id);
-                if !loading {
+                if !loading && !self.private {
                     let snap = self.views.get(&id).map(|l| l.snap.clone());
                     if let Some(s) = snap {
                         self.history.visit(&s.url, &s.title);
@@ -2039,6 +2484,7 @@ impl App {
                 None => self.toast("Ce fichier .crx ne vient pas du Chrome Web Store : installation impossible"),
             },
             UserEvent::PopupSize(w, h) => self.resize_popup(w, h),
+            UserEvent::DevToolsReady(tab_id, tid) => self.attach_devtools(tab_id, tid),
             UserEvent::Tick => self.tick(),
         }
     }
@@ -2060,7 +2506,7 @@ impl App {
             } else if snap.url.starts_with(INTERNAL) {
                 t.favicon = String::new();
             }
-            if !snap.title.is_empty() {
+            if !snap.title.is_empty() && !self.private {
                 self.history.set_title(&snap.url, &snap.title);
             }
         }
@@ -2098,17 +2544,21 @@ impl App {
             self.toast = None;
             self.ui_dirty = true;
         }
-        if self.session_dirty {
+        if !self.private && self.session_dirty {
             self.session.save(&self.profile);
             self.session_dirty = false;
         }
-        if self.config_dirty {
+        if !self.private && self.config_dirty {
             self.cfg.save(&self.profile);
             self.config_dirty = false;
         }
-        if self.history_dirty {
+        if !self.private && self.history_dirty {
             self.history.save(&self.profile);
             self.history_dirty = false;
+        }
+        if !self.private && self.bookmarks_dirty {
+            self.bookmarks.save(&self.profile);
+            self.bookmarks_dirty = false;
         }
     }
 
@@ -2427,6 +2877,111 @@ impl App {
                 }
             }
             "toggle_adblock_site" => self.toggle_adblock_site(),
+            "profile_menu" => {
+                let (x, y) = (v["x"].as_f64().unwrap_or(10.0), v["y"].as_f64().unwrap_or(10.0));
+                let payload = json!({
+                    "mode": "profiles",
+                    "active": self.profile_id,
+                    "private": self.private,
+                    "profiles": self.profiles.profiles,
+                    "theme": self.theme_vars(),
+                    "user_chrome": self.user_chrome,
+                });
+                self.show_overlay(payload, x, y, 260.0, 260.0, v["above"].as_f64());
+                return;
+            }
+            "profile_switch" => {
+                if let Some(pid) = v["id"].as_str() {
+                    if self.profiles.get(pid).is_some() {
+                        self.save_all();
+                        self.spawn_instance(pid, false);
+                        self.quit = true;
+                    }
+                }
+            }
+            "profile_open_window" => {
+                if let Some(pid) = v["id"].as_str() {
+                    if self.profiles.get(pid).is_some() {
+                        self.spawn_instance(pid, false);
+                    }
+                }
+            }
+            "bookmark_toggle" => {
+                let (x, y) = (v["x"].as_f64().unwrap_or(10.0), v["y"].as_f64().unwrap_or(60.0));
+                self.toggle_bookmark_popup(self.session.active_tab(), x, y);
+                return;
+            }
+            "bm_save_popup" => {
+                if let Some(bid) = id {
+                    let parent = if let Some(name) = v["new_folder"].as_str() {
+                        Some(self.bookmarks.add(None, name, ""))
+                    } else {
+                        Self::id_of(v, "parent")
+                    };
+                    if let Some(b) = self.bookmarks.get_mut(bid) {
+                        if let Some(t) = v["title"].as_str() {
+                            b.title = t.to_string();
+                        }
+                        b.parent = parent;
+                    }
+                    self.bookmarks_dirty = true;
+                    if !self.private {
+                        self.bookmarks.save(&self.profile);
+                        self.bookmarks_dirty = false;
+                    }
+                    self.broadcast_bookmarks();
+                }
+            }
+            "bm_remove" => {
+                if let Some(bid) = id {
+                    self.bookmarks.remove(bid);
+                    self.bookmarks_dirty = true;
+                    if !self.private {
+                        self.bookmarks.save(&self.profile);
+                        self.bookmarks_dirty = false;
+                    }
+                    self.broadcast_bookmarks();
+                }
+            }
+            "bm_folder_menu" => {
+                if let Some(fid) = id {
+                    let (x, y) = (v["x"].as_f64().unwrap_or(10.0), v["y"].as_f64().unwrap_or(60.0));
+                    let items: Vec<Value> = self
+                        .bookmarks
+                        .items
+                        .iter()
+                        .filter(|b| b.parent == Some(fid) && !b.is_folder())
+                        .map(|b| json!({"label": if b.title.is_empty() { b.url.clone() } else { b.title.clone() }, "icon": "globe", "ui": {"cmd": "open_url", "url": b.url}}))
+                        .collect();
+                    let items = if items.is_empty() {
+                        vec![json!({"label": "(Dossier vide)", "muted": true, "ui": {}})]
+                    } else {
+                        items
+                    };
+                    let payload = json!({"mode": "menu", "items": items, "theme": self.theme_vars(), "user_chrome": self.user_chrome});
+                    self.show_overlay(payload, x, y, 250.0, 200.0, None);
+                    return;
+                }
+            }
+            "devtools_dock" => {
+                if let Some(dock) = v["dock"].as_str() {
+                    if matches!(dock, "bottom" | "right") {
+                        self.cfg.devtools_dock = dock.to_string();
+                        self.config_dirty = true;
+                        self.relayout();
+                    }
+                }
+            }
+            "devtools_undock" => {
+                let target = self.devtools_target.or_else(|| self.session.active_tab());
+                self.close_devtools();
+                if let Some(tid) = target {
+                    if let Some(view) = self.view_of(tid) {
+                        view.open_devtools();
+                    }
+                }
+            }
+            "devtools_close" => self.close_devtools(),
             _ => {}
         }
         self.ui_dirty = true;
@@ -2458,6 +3013,22 @@ impl App {
                     (lay.area.y, lay.area.h)
                 };
                 self.session.split_y = ((pos - g / 2.0 - y0) / (hh - g)).clamp(0.1, 0.9)
+            }
+            "dt_x" => {
+                if let Some(dt) = lay.devtools {
+                    let x0 = lay.area.x;
+                    let total = (dt.x + dt.w - x0).max(200.0);
+                    self.cfg.devtools_size = ((dt.x + dt.w - pos) / total).clamp(0.15, 0.75);
+                    self.config_dirty = true;
+                }
+            }
+            "dt_y" => {
+                if let Some(dt) = lay.devtools {
+                    let y0 = lay.area.y;
+                    let total = (dt.y + dt.h - y0).max(200.0);
+                    self.cfg.devtools_size = ((dt.y + dt.h - pos) / total).clamp(0.15, 0.75);
+                    self.config_dirty = true;
+                }
             }
             _ => {}
         }
@@ -2626,7 +3197,7 @@ impl App {
                 let ext: String = name.rsplit('.').next().unwrap_or("jpg").chars().filter(|c| c.is_ascii_alphanumeric()).take(5).collect();
                 let data = v["data"].as_str().unwrap_or("");
                 if let Some((_, bytes)) = blocker::decode_data_url(data) {
-                    let dir = backgrounds_dir();
+                    let dir = backgrounds_dir(&self.profile);
                     let _ = std::fs::create_dir_all(&dir);
                     let file = format!("{}-{}.{}", target, session::now_secs(), ext.to_ascii_lowercase());
                     if std::fs::write(dir.join(&file), &bytes).is_ok() {
@@ -2699,6 +3270,216 @@ impl App {
             "open_profile" => {
                 let _ = std::process::Command::new("explorer").arg(&self.profile).spawn();
             }
+            "restart_app" => {
+                self.save_all();
+                self.spawn_instance(&self.profile_id.clone(), self.private);
+                self.quit = true;
+            }
+            "profile_create" => {
+                let name = v["name"].as_str().unwrap_or("Nouveau profil");
+                let color = v["color"].as_str().unwrap_or("#7ea6e0");
+                let icon = v["icon"].as_str().unwrap_or("user");
+                self.profiles.create(&self.base_dir, name, color, icon);
+                self.toast(format!("Profil créé : {name}"));
+                self.broadcast_settings();
+            }
+            "profile_update" => {
+                if let Some(pid) = v["id"].as_str() {
+                    let name = v["name"].as_str().unwrap_or("");
+                    let color = v["color"].as_str().unwrap_or("");
+                    let icon = v["icon"].as_str().unwrap_or("");
+                    self.profiles.update(pid, name, color, icon);
+                    self.profiles.save(&self.base_dir);
+                    self.ui_dirty = true;
+                    self.broadcast_settings();
+                }
+            }
+            "profile_delete" => {
+                if let Some(pid) = v["id"].as_str() {
+                    match self.profiles.delete(&self.base_dir, pid) {
+                        Ok(()) => {
+                            if self.profile_id == pid {
+                                self.profile_id = self.profiles.active.clone();
+                            }
+                            self.toast("Profil supprimé");
+                        }
+                        Err(e) => self.toast(e.to_string()),
+                    }
+                    self.broadcast_settings();
+                }
+            }
+            "profile_switch" => {
+                if let Some(pid) = v["id"].as_str() {
+                    if self.profiles.get(pid).is_some() {
+                        self.save_all();
+                        self.spawn_instance(pid, false);
+                        self.quit = true;
+                    }
+                }
+            }
+            "profile_open_window" => {
+                if let Some(pid) = v["id"].as_str() {
+                    if self.profiles.get(pid).is_some() {
+                        self.spawn_instance(pid, false);
+                    }
+                }
+            }
+            "open_url" => {
+                if let Some(u) = v["url"].as_str() {
+                    self.open_tab(u, None, true);
+                }
+            }
+            "bm_get" => self.send_bookmarks(id, None),
+            "bm_add" => {
+                let parent = Self::id_of(v, "parent");
+                let title = v["title"].as_str().unwrap_or("");
+                let url = v["url"].as_str().unwrap_or("");
+                self.bookmarks.add(parent, title, url);
+                self.bookmarks_dirty = true;
+                if !self.private {
+                    self.bookmarks.save(&self.profile);
+                    self.bookmarks_dirty = false;
+                }
+                self.ui_dirty = true;
+                self.send_bookmarks(id, Some("Favori ajouté"));
+            }
+            "bm_update" => {
+                if let Some(bid) = Self::id_of(v, "id") {
+                    if let Some(b) = self.bookmarks.get_mut(bid) {
+                        if let Some(t) = v["title"].as_str() {
+                            b.title = t.to_string();
+                        }
+                        if let Some(u) = v["url"].as_str() {
+                            b.url = u.to_string();
+                        }
+                        if v.get("parent").is_some() {
+                            b.parent = Self::id_of(v, "parent");
+                        }
+                    }
+                    self.bookmarks_dirty = true;
+                    if !self.private {
+                        self.bookmarks.save(&self.profile);
+                        self.bookmarks_dirty = false;
+                    }
+                    self.ui_dirty = true;
+                    self.send_bookmarks(id, Some("Favori mis à jour"));
+                }
+            }
+            "bm_remove" => {
+                if let Some(bid) = Self::id_of(v, "id") {
+                    self.bookmarks.remove(bid);
+                    self.bookmarks_dirty = true;
+                    if !self.private {
+                        self.bookmarks.save(&self.profile);
+                        self.bookmarks_dirty = false;
+                    }
+                    self.ui_dirty = true;
+                    self.send_bookmarks(id, Some("Supprimé"));
+                }
+            }
+            "bm_bar_toggle" => {
+                self.cfg.show_bookmarks_bar = v["on"].as_bool().unwrap_or(false);
+                self.config_dirty = true;
+                self.relayout();
+                self.send_bookmarks(id, None);
+            }
+            "bm_import_source" => {
+                let kind = v["kind"].as_str().unwrap_or("");
+                let path = PathBuf::from(v["path"].as_str().unwrap_or(""));
+                let imported = match kind {
+                    "chromium" => std::fs::read_to_string(&path)
+                        .ok()
+                        .and_then(|s| bookmarks::parse_chromium(&s))
+                        .map(|t| {
+                            let label = if path.to_string_lossy().contains("Edge") {
+                                "Edge"
+                            } else if path.to_string_lossy().contains("Brave") {
+                                "Brave"
+                            } else if path.to_string_lossy().contains("Vivaldi") {
+                                "Vivaldi"
+                            } else {
+                                "Chrome"
+                            };
+                            self.bookmarks.import(label, t)
+                        }),
+                    "firefox" => std::fs::read(&path)
+                        .ok()
+                        .and_then(|b| bookmarks::mozlz4_decode(&b))
+                        .and_then(|b| String::from_utf8(b).ok())
+                        .and_then(|s| bookmarks::parse_firefox(&s))
+                        .map(|t| self.bookmarks.import("Firefox", t)),
+                    _ => None,
+                };
+                match imported {
+                    Some(n) => {
+                        self.bookmarks.save(&self.profile);
+                        self.ui_dirty = true;
+                        let msg = format!("{n} favori(s) importé(s)");
+                        self.send_bookmarks(id, Some(&msg));
+                    }
+                    None => self.send_bookmarks(id, Some("Impossible de lire ce fichier de favoris")),
+                }
+            }
+            "bm_import_file" => {
+                let name = v["name"].as_str().unwrap_or("favoris.html").to_ascii_lowercase();
+                let data = v["data"].as_str().unwrap_or("");
+                let imported = blocker::decode_data_url(data).and_then(|(_, bytes)| {
+                    if name.ends_with(".jsonlz4") {
+                        let dec = bookmarks::mozlz4_decode(&bytes)?;
+                        let s = String::from_utf8(dec).ok()?;
+                        Some(self.bookmarks.import("Firefox", bookmarks::parse_firefox(&s)?))
+                    } else if name.ends_with(".json") {
+                        let s = String::from_utf8(bytes).ok()?;
+                        let tree = bookmarks::parse_chromium(&s).or_else(|| bookmarks::parse_firefox(&s))?;
+                        Some(self.bookmarks.import("JSON", tree))
+                    } else {
+                        let s = String::from_utf8_lossy(&bytes);
+                        Some(self.bookmarks.import("HTML", bookmarks::parse_html(&s)))
+                    }
+                });
+                match imported {
+                    Some(n) => {
+                        self.bookmarks.save(&self.profile);
+                        self.ui_dirty = true;
+                        let msg = format!("{n} favori(s) importé(s)");
+                        self.send_bookmarks(id, Some(&msg));
+                    }
+                    None => self.send_bookmarks(id, Some("Format de fichier non reconnu")),
+                }
+            }
+            "bm_export_html" => {
+                let html = self.bookmarks.export_html();
+                let out = dirs::download_dir().unwrap_or_else(|| self.profile.clone()).join("ferrum-favoris.html");
+                match std::fs::write(&out, html) {
+                    Ok(()) => self.send_bookmarks(id, Some(&format!("Exporté vers {}", out.to_string_lossy()))),
+                    Err(e) => self.send_bookmarks(id, Some(&format!("Échec : {e}"))),
+                }
+            }
+            "hist_get" => {
+                let q = v["q"].as_str().unwrap_or("");
+                let from = v["from"].as_u64();
+                let to = v["to"].as_u64();
+                self.send_history(id, q, from, to);
+            }
+            "hist_delete" => {
+                if let Some(u) = v["url"].as_str() {
+                    self.history.remove_url(u);
+                    if !self.private {
+                        self.history.save(&self.profile);
+                    }
+                }
+                self.send_history(id, v["q"].as_str().unwrap_or(""), v["from"].as_u64(), v["to"].as_u64());
+            }
+            "hist_delete_range" => {
+                let from = v["from"].as_u64().unwrap_or(0);
+                let to = v["to"].as_u64().unwrap_or(u64::MAX);
+                let n = self.history.remove_range(from, to);
+                if !self.private {
+                    self.history.save(&self.profile);
+                }
+                self.toast(format!("{n} entrée(s) supprimée(s)"));
+                self.send_history(id, v["q"].as_str().unwrap_or(""), v["filter_from"].as_u64(), v["filter_to"].as_u64());
+            }
             _ => {}
         }
     }
@@ -2706,7 +3487,7 @@ impl App {
 
 impl Config {
     fn browser_args_changed(&self, other: &Config) -> bool {
-        browser_args(self) != browser_args(other) || self.user_agent != other.user_agent
+        browser_args(self, 0) != browser_args(other, 0) || self.user_agent != other.user_agent
     }
 }
 
@@ -2813,14 +3594,14 @@ Ferrum a besoin du runtime Microsoft Edge WebView2              (présent par d�
 }
 
 fn run() -> anyhow::Result<()> {
+    let opts = parse_launch_opts();
+    let cfg = Config::load(&opts.profile_dir);
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
-    let profile = config::profile_dir();
-    std::fs::create_dir_all(&profile)?;
-    let cfg = Config::load(&profile);
     let (r, g, b, _) = parse_hex_color(&cfg.theme.bg);
+    let win_title = if opts.private { "Ferrum (Navigation privée)" } else { "Ferrum" };
     let window = WindowBuilder::new()
-        .with_title("Ferrum")
+        .with_title(win_title)
         .with_decorations(false)
         .with_undecorated_shadow(true)
         .with_inner_size(LogicalSize::new(1400.0, 900.0))
@@ -2838,7 +3619,7 @@ fn run() -> anyhow::Result<()> {
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &pref as *const _ as _, std::mem::size_of_val(&pref) as u32);
     }
 
-    let mut app = App::new(window, proxy.clone())?;
+    let mut app = App::new(window, proxy.clone(), opts)?;
 
     // Horloge pour la mise en veille des onglets et les sauvegardes.
     let tick = proxy.clone();
@@ -2878,7 +3659,31 @@ fn run() -> anyhow::Result<()> {
             *control_flow = if at <= Instant::now() { ControlFlow::Poll } else { ControlFlow::WaitUntil(at) };
         }
         if app.quit {
-            app.save_all();
+            if app.private {
+                for l in app.views.values() {
+                    let _ = l.wv.clear_all_browsing_data();
+                }
+                if let Some(h) = &app.home {
+                    let _ = h.clear_all_browsing_data();
+                }
+                if let Some(td) = app.private_temp_dir.take() {
+                    app.views.clear();
+                    app.home = None;
+                    app.palette = None;
+                    app.popup = None;
+                    app.devtools_wv = None;
+                    use std::os::windows::process::CommandExt;
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    // ping est utilisé à la place de timeout (qui échoue sans console interactive)
+                    let path_str = td.to_string_lossy().replace('"', "");
+                    let _ = std::process::Command::new("cmd.exe")
+                        .raw_arg(format!("/C ping 127.0.0.1 -n 4 >nul & rmdir /s /q \"{path_str}\""))
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn();
+                }
+            } else {
+                app.save_all();
+            }
             *control_flow = ControlFlow::Exit;
         }
     });

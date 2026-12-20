@@ -175,6 +175,14 @@ pub struct Config {
     pub user_agent: String,
     pub smooth_scrolling: bool,
     pub force_dark_pages: bool,
+    /// "auto" | "low_power" | "high_performance"
+    pub gpu_preference: String,
+    /// Afficher la barre de favoris
+    pub show_bookmarks_bar: bool,
+    /// Position des DevTools intégrés : "bottom" | "right"
+    pub devtools_dock: String,
+    /// Part de la fenêtre occupée par les DevTools (0.15..0.75)
+    pub devtools_size: f64,
     pub extra_browser_args: String,
     pub adblock: AdblockConfig,
     /// action -> liste de raccourcis (ex. "Ctrl+Shift+T")
@@ -207,6 +215,10 @@ impl Default for Config {
             user_agent: String::new(),
             smooth_scrolling: true,
             force_dark_pages: false,
+            gpu_preference: "auto".into(),
+            show_bookmarks_bar: false,
+            devtools_dock: "bottom".into(),
+            devtools_size: 0.38,
             extra_browser_args: String::new(),
             adblock: AdblockConfig::default(),
             keybindings: default_keybindings(),
@@ -240,6 +252,11 @@ pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("sidebar_hide", "Masquer / afficher la barre latérale", &["Ctrl+Shift+B"]),
     ("toggle_compact", "Mode compact", &["Ctrl+Alt+C"]),
     ("new_folder", "Nouveau dossier", &["Ctrl+Alt+N"]),
+    ("new_private_window", "Nouvelle fenêtre privée", &["Ctrl+Shift+N"]),
+    ("bookmark_tab", "Ajouter aux favoris", &["Ctrl+D"]),
+    ("bookmarks", "Favoris", &["Ctrl+Shift+O"]),
+    ("toggle_bookmarks_bar", "Afficher / masquer la barre de favoris", &["Ctrl+Alt+F"]),
+    ("history", "Historique", &["Ctrl+H"]),
     ("toggle_adblock_site", "Bloqueur sur ce site", &["Ctrl+Alt+B"]),
     ("extensions", "Extensions", &["Ctrl+Shift+E"]),
     ("settings", "Paramètres", &["Ctrl+Comma"]),

@@ -87,6 +87,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
   <a data-s="layout">Barre latérale et panneaux</a>
   <a data-s="home">Page d'accueil</a>
   <a data-s="behavior">Recherche et démarrage</a>
+  <a data-s="profiles">Profils</a>
   <a data-s="keys">Raccourcis clavier</a>
   <a data-s="adblock">Bloqueur</a>
   <a data-s="extensions">Extensions</a>
@@ -225,7 +226,9 @@ const S = {
     <h2>Panneaux</h2>
     ${select('split_layout', 'Disposition à plusieurs panneaux', [['cols', 'Colonnes'], ['rows', 'Lignes'], ['grid', 'Grille'], ['main', 'Principal et pile']], 'Ctrl+clic sur un onglet pour l\'ouvrir à côté')}
     ${sw('compact', 'Mode compact', 'Remplace les barres d\'outils des panneaux par une seule bande de titre')}
-    ${range('theme.toolbar_height', 'Hauteur des barres d\'outils', 28, 48)}`,
+    ${sw('show_bookmarks_bar', 'Afficher la barre de favoris', 'Barre horizontale rapide au-dessus des pages (Ctrl+Alt+F)')}
+    ${range('theme.toolbar_height', 'Hauteur des barres d\'outils', 28, 48)}
+    ${select('devtools_dock', 'Position des outils de développement', [['bottom', 'Ancrés en bas'], ['right', 'Ancrés à droite']], 'Ctrl+Maj+I ou F12')}`,
   home: () => `
     <h1>Page d'accueil</h1>
     <h2>Fond</h2>
@@ -249,10 +252,51 @@ const S = {
     <h2>Démarrage</h2>
     ${sw('restore_session', 'Rouvrir les onglets de la dernière session')}
     <h2>Moteur (pris en compte au prochain lancement)</h2>
+    ${select('gpu_preference', 'Carte graphique', [['auto', 'Automatique'], ['low_power', "Économie d'énergie (intégré)"], ['high_performance', 'Haute performance (dédié)']], 'Un redémarrage de Ferrum est nécessaire pour appliquer ce choix')}
+    ${D.gpu_restart_needed ? `<div class="f" style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border))"><label style="color:var(--accent)">Redémarrage requis<small>La nouvelle préférence de carte graphique sera appliquée au prochain démarrage.</small></label><button class="btn primary" data-do="restart_app">Redémarrer maintenant</button></div>` : ''}
     ${sw('smooth_scrolling', 'Défilement fluide')}
     ${sw('force_dark_pages', 'Forcer le thème sombre des sites')}
     ${text('user_agent', 'User-Agent', 'Vide : celui de Chromium')}
     ${text('extra_browser_args', 'Arguments Chromium', '', '--lang=fr')}`,
+  profiles: () => {
+    const P_COLORS = ['#7ea6e0', '#6cb6c9', '#9cb88a', '#d9b86a', '#d98b6a', '#d47a8b', '#a78bfa', '#8a8a8a'];
+    const profs = D.profiles || [];
+    const active = D.profile_id || 'default';
+    return `
+    <h1>Profils</h1>
+    <div class="note">Chaque profil dispose de ses propres cookies, sessions, extensions, favoris et historique.</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px">
+      ${profs.map((p) => `
+        <div class="ext" data-profcard="${esc(p.id)}">
+          <div class="noicon" style="background:${esc(p.color || '#7ea6e0')};color:#141414;border-radius:50%">${icon(p.icon || 'user')}</div>
+          <div class="info">
+            <div style="display:flex;align-items:center;gap:8px">
+              <input type="text" data-pname="${esc(p.id)}" value="${esc(p.name)}" style="height:28px;width:180px">
+              ${p.id === active ? '<span style="font-size:11px;color:var(--accent);font-weight:600">Actif</span>' : ''}
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap">
+              <span style="display:flex;gap:4px">${P_COLORS.map((c) => `<button type="button" data-pcolor="${esc(p.id)}" data-val="${esc(c)}" style="width:16px;height:16px;border-radius:50%;border:2px solid ${p.color === c ? 'var(--text)' : 'transparent'};background:${esc(c)};padding:0"></button>`).join('')}</span>
+              <span style="display:flex;gap:2px">${(window.PROFILE_ICONS || ['user','home','work']).slice(0,8).map((ic) => `<button type="button" data-picon="${esc(p.id)}" data-val="${ic}" style="width:24px;height:24px;border-radius:5px;border:1px solid ${p.icon === ic ? 'var(--accent)' : 'transparent'};background:${p.icon === ic ? 'var(--accent-weak)' : 'transparent'};color:var(--text-muted);display:grid;place-items:center;padding:0">${icon(ic)}</button>`).join('')}</span>
+            </div>
+          </div>
+          <div class="acts">
+            <button class="btn" data-psave="${esc(p.id)}">Enregistrer</button>
+            ${p.id !== active ? `<button class="btn primary" data-pswitch="${esc(p.id)}">Basculer</button>` : ''}
+            <button class="btn" data-popen="${esc(p.id)}" title="Nouvelle fenêtre">${icon('split')}</button>
+            ${profs.length > 1 ? `<button class="btn danger" data-pdel="${esc(p.id)}" title="Supprimer">${icon('trash')}</button>` : ''}
+          </div>
+        </div>`).join('')}
+    </div>
+    <h2>Créer un profil</h2>
+    <div class="f col">
+      <div class="ctl" style="flex-wrap:wrap">
+        <input type="text" id="newpname" placeholder="Ex. Travail, Perso, Jeux…" style="width:220px">
+        <select id="newpcolor">${P_COLORS.map((c) => `<option value="${c}">${c}</option>`).join('')}</select>
+        <select id="newpicon">${(window.PROFILE_ICONS || ['user','home','work']).map((ic) => `<option value="${ic}">${ic}</option>`).join('')}</select>
+        <button class="btn primary" data-do="profile_create">Créer</button>
+      </div>
+    </div>`;
+  },
   keys: () => `
     <h1>Raccourcis clavier</h1>
     <table class="keys">${D.actions.map((a) => `
@@ -359,13 +403,32 @@ $('#main').addEventListener('change', (e) => {
   if (t) send('ext_toggle', { id: t, enabled: e.target.checked });
 });
 $('#main').addEventListener('click', (e) => {
-  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-extrm],[data-extopt],[data-upload],[data-clear]');
+  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel]');
   if (!el) return;
   const d = el.dataset;
   if (d.preset != null) {
     const p = D.presets[Number(d.preset)];
     for (const k of ['name', 'mode', 'accent', 'bg', 'surface', 'surface_hover', 'text', 'text_muted', 'border']) cfg.theme[k] = p[k];
     queueSave(); render();
+  } else if (d.pcolor) {
+    const p = (D.profiles || []).find((x) => x.id === d.pcolor);
+    if (p) { p.color = d.val; send('profile_update', { id: p.id, name: p.name, color: p.color, icon: p.icon }); render(); }
+  } else if (d.picon) {
+    const p = (D.profiles || []).find((x) => x.id === d.picon);
+    if (p) { p.icon = d.val; send('profile_update', { id: p.id, name: p.name, color: p.color, icon: p.icon }); render(); }
+  } else if (d.psave) {
+    const p = (D.profiles || []).find((x) => x.id === d.psave);
+    const inp = $(`[data-pname="${d.psave}"]`);
+    if (p && inp) send('profile_update', { id: p.id, name: inp.value.trim() || p.name, color: p.color, icon: p.icon });
+  } else if (d.pswitch) {
+    send('profile_switch', { id: d.pswitch });
+  } else if (d.popen) {
+    send('profile_open_window', { id: d.popen });
+  } else if (d.pdel) {
+    if (confirm('Supprimer ce profil et toutes ses données locales ?')) send('profile_delete', { id: d.pdel });
+  } else if (d.do === 'profile_create') {
+    const name = ($('#newpname').value || '').trim();
+    if (name) send('profile_create', { name, color: $('#newpcolor').value, icon: $('#newpicon').value });
   } else if (d.upload) {
     uploadTarget = d.upload; $('#file').value = ''; $('#file').click();
   } else if (d.clear) {

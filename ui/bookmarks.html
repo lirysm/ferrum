@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Favoris</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/common.css">
+<script src="/icons.js"></script>
+<style>
+.wrap { display: flex; min-height: 100vh; }
+aside {
+  width: 248px; flex: none; padding: 20px 12px; border-right: 1px solid var(--border);
+  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+}
+aside .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; padding: 0 8px 14px; }
+aside .brand .icon { width: 18px; height: 18px; color: var(--accent); }
+.ftree { display: flex; flex-direction: column; gap: 1px; flex: 1; }
+.fitem {
+  display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 8px; border-radius: calc(var(--radius) - 1px);
+  color: var(--text-muted); border: 0; background: transparent; text-align: left; width: 100%;
+}
+.fitem:hover { background: var(--hover); color: var(--text); }
+.fitem.on { background: var(--hover); color: var(--text); font-weight: 600; }
+.fitem .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fitem .cnt { font-size: 11px; color: var(--text-muted); }
+.fitem .acts { display: none; gap: 2px; }
+.fitem:hover .acts { display: flex; }
+.fitem:hover .cnt { display: none; }
+.fitem .acts button { border: 0; background: transparent; color: var(--text-muted); width: 20px; height: 20px; padding: 0; border-radius: 4px; display: grid; place-items: center; }
+.fitem .acts button:hover { background: var(--press); color: var(--text); }
+.fitem .acts .icon { width: 12px; height: 12px; }
+.sep { height: 1px; background: var(--border); margin: 8px 6px; }
+.imports { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.imports h3 { margin: 0 6px 2px; font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+.imports .btn { justify-content: flex-start; height: 28px; font-size: 12px; }
+
+main { flex: 1; min-width: 0; padding: 24px 34px 60px; max-width: 920px; }
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; }
+.top h1 { font-size: 20px; font-weight: 600; margin: 0 auto 0 0; }
+.searchbox { position: relative; width: min(320px, 100%); }
+.searchbox .icon { position: absolute; left: 9px; top: 7px; color: var(--text-muted); }
+.searchbox input { width: 100%; padding-left: 30px; }
+.addbar { display: none; gap: 8px; flex-wrap: wrap; padding: 12px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.addbar.show { display: flex; }
+.addbar input, .addbar select { flex: 1 1 180px; }
+
+.list { display: flex; flex-direction: column; }
+.row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: calc(var(--radius) - 1px);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+.row:hover { background: var(--hover); }
+.row .ic { width: 18px; height: 18px; display: grid; place-items: center; flex: none; color: var(--text-muted); }
+.row .ic img { width: 16px; height: 16px; border-radius: 3px; }
+.row .meta { flex: 1; min-width: 0; cursor: pointer; }
+.row .title { font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .url { font-size: 12px; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .badge { font-size: 11px; color: var(--text-muted); padding: 2px 7px; border-radius: 10px; border: 1px solid var(--border); white-space: nowrap; }
+.row .acts { display: flex; gap: 4px; opacity: .2; }
+.row:hover .acts { opacity: 1; }
+.row .acts button { border: 0; background: transparent; color: var(--text-muted); width: 26px; height: 26px; border-radius: 5px; display: grid; place-items: center; padding: 0; }
+.row .acts button:hover { background: var(--press); color: var(--text); }
+.row .acts button.del:hover { color: #e5534b; }
+.empty { padding: 36px 12px; color: var(--text-muted); text-align: center; }
+
+.edit-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); margin: 4px 0; }
+.edit-row input, .edit-row select { flex: 1 1 160px; }
+#toast { position: fixed; bottom: 16px; right: 20px; background: var(--surface); border: 1px solid var(--border); padding: 7px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+#toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside>
+    <div class="brand"><span id="bicon"></span><span>Favoris</span></div>
+    <div class="ftree" id="ftree"></div>
+    <button class="btn" id="newfolder" style="justify-content:center;margin-top:6px"></button>
+    <div class="imports">
+      <h3>Importer</h3>
+      <div id="sources" style="display:flex;flex-direction:column;gap:4px"></div>
+      <button class="btn" id="importfile"></button>
+      <button class="btn" id="exportfile"></button>
+    </div>
+  </aside>
+  <main>
+    <div class="top">
+      <h1 id="heading">Tous les favoris</h1>
+      <div class="searchbox"><span id="sicon"></span><input id="q" type="text" placeholder="Rechercher un favori…"></div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-muted)">
+        <input type="checkbox" id="showbar"> Barre de favoris
+      </label>
+      <button class="btn primary" id="addbtn"></button>
+    </div>
+    <form class="addbar" id="addbar">
+      <input type="text" id="addTitle" placeholder="Titre">
+      <input type="text" id="addUrl" placeholder="https://exemple.com" required>
+      <select id="addFolder"></select>
+      <button type="submit" class="btn primary">Enregistrer</button>
+      <button type="button" class="btn" id="addCancel">Annuler</button>
+    </form>
+    <div class="list" id="list"></div>
+  </main>
+</div>
+<input type="file" id="filein" accept=".html,.htm,.json,.jsonlz4" hidden>
+<div id="toast"></div>
+<script>
+'use strict';
+const send = (cmd, o = {}) => window.ipc && window.ipc.postMessage(JSON.stringify({ cmd, ...o }));
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+$('#bicon').innerHTML = icon('bookmark_fill');
+$('#sicon').innerHTML = icon('search');
+$('#newfolder').innerHTML = icon('plus') + 'Nouveau dossier';
+$('#importfile').innerHTML = icon('download') + 'Importer un fichier…';
+$('#exportfile').innerHTML = icon('export') + 'Exporter en HTML';
+$('#addbtn').innerHTML = icon('plus') + 'Ajouter';
+
+let D = { items: [], sources: [], show_bar: false };
+let selected = 'all'; // 'all' | 'root' | folderId
+let editingId = null;
+
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+window.ferrumHello = (d) => {
+  const r = document.documentElement.style;
+  for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
+};
+window.ferrumBookmarks = {
+  load(d) {
+    D = d;
+    $('#showbar').checked = !!d.show_bar;
+    render();
+    if (d.notice) toast(d.notice);
+  },
+};
+
+const folders = () => D.items.filter((i) => !i.url);
+const links = () => D.items.filter((i) => i.url);
+const folderName = (id) => (D.items.find((i) => i.id === id) || {}).title || 'Racine';
+function countUnder(fid) {
+  const direct = D.items.filter((i) => i.url && i.parent === fid).length;
+  const subs = D.items.filter((i) => !i.url && i.parent === fid).reduce((a, f) => a + countUnder(f.id), 0);
+  return direct + subs;
+}
+function folderOptions(selId) {
+  const out = [`<option value="" ${selId == null ? 'selected' : ''}>Racine</option>`];
+  const walk = (parent, depth) => {
+    for (const f of D.items.filter((i) => !i.url && (i.parent ?? null) === parent)) {
+      out.push(`<option value="${f.id}" ${selId === f.id ? 'selected' : ''}>${'  '.repeat(depth)}${esc(f.title)}</option>`);
+      walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out.join('');
+}
+
+function render() {
+  let tree = `
+    <button class="fitem ${selected === 'all' ? 'on' : ''}" data-sel="all">${icon('bookmark')}<span class="name">Tous les favoris</span><span class="cnt">${links().length}</span></button>
+    <button class="fitem ${selected === 'root' ? 'on' : ''}" data-sel="root">${icon('globe')}<span class="name">Racine</span><span class="cnt">${D.items.filter((i) => i.url && i.parent == null).length}</span></button>
+    <div class="sep"></div>`;
+  const walk = (parent, depth) => {
+    for (const f of D.items.filter((i) => !i.url && (i.parent ?? null) === parent)) {
+      tree += `<div class="fitem ${selected === f.id ? 'on' : ''}" style="padding-left:${8 + depth * 14}px" data-sel="${f.id}">
+        ${icon('folder')}<span class="name">${esc(f.title)}</span><span class="cnt">${countUnder(f.id)}</span>
+        <span class="acts">
+          <button data-renf="${f.id}" title="Renommer">${icon('edit')}</button>
+          <button data-delf="${f.id}" title="Supprimer">${icon('trash')}</button>
+        </span></div>`;
+      walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  $('#ftree').innerHTML = tree;
+
+  $('#sources').innerHTML = D.sources.length
+    ? D.sources.map((s) => `<button class="btn" data-import="${esc(s.kind)}" data-path="${esc(s.path)}">${icon('download')}${esc(s.label)}</button>`).join('')
+    : '<span style="font-size:12px;color:var(--text-muted);padding:0 6px">Aucun navigateur détecté</span>';
+
+  $('#addFolder').innerHTML = folderOptions(typeof selected === 'number' ? selected : null);
+  $('#heading').textContent = selected === 'all' ? 'Tous les favoris' : selected === 'root' ? 'Racine' : folderName(selected);
+
+  const q = $('#q').value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  let items = links().filter((b) => {
+    if (!words.length) {
+      if (selected === 'root') return b.parent == null;
+      if (typeof selected === 'number') return b.parent === selected;
+    }
+    if (!words.length) return true;
+    const hay = `${b.title} ${b.url}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+  items.sort((a, b) => (b.added || 0) - (a.added || 0));
+
+  if (!items.length) {
+    $('#list').innerHTML = `<div class="empty">${q ? 'Aucun résultat.' : 'Aucun favori ici. Utilisez Ctrl+D ou le bouton « Ajouter ».'}</div>`;
+    return;
+  }
+  $('#list').innerHTML = items.map((b) => {
+    if (editingId === b.id) {
+      return `<form class="edit-row" data-editform="${b.id}">
+        <input type="text" name="title" value="${esc(b.title)}" placeholder="Titre">
+        <input type="text" name="url" value="${esc(b.url)}" required>
+        <select name="parent">${folderOptions(b.parent ?? null)}</select>
+        <button type="submit" class="btn primary">Enregistrer</button>
+        <button type="button" class="btn" data-canceledit>Annuler</button>
+      </form>`;
+    }
+    let host = '';
+    try { host = new URL(b.url).hostname; } catch {}
+    const letter = esc((b.title || host || '?')[0].toUpperCase());
+    return `<div class="row">
+      <span class="ic"><img src="https://${esc(host)}/favicon.ico" onerror="this.replaceWith(document.createTextNode('${letter}'))"></span>
+      <div class="meta" data-open="${esc(b.url)}">
+        <div class="title">${esc(b.title || b.url)}</div>
+        <div class="url">${esc(b.url)}</div>
+      </div>
+      ${(selected === 'all' || q) && b.parent != null ? `<span class="badge">${esc(folderName(b.parent))}</span>` : ''}
+      <div class="acts">
+        <button data-edit="${b.id}" title="Modifier">${icon('edit')}</button>
+        <button class="del" data-del="${b.id}" title="Supprimer">${icon('trash')}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+$('#ftree').addEventListener('click', (e) => {
+  const ren = e.target.closest('[data-renf]');
+  if (ren) {
+    e.stopPropagation();
+    const id = Number(ren.dataset.renf);
+    const name = prompt('Nouveau nom du dossier :', folderName(id));
+    if (name && name.trim()) send('bm_update', { id, title: name.trim() });
+    return;
+  }
+  const del = e.target.closest('[data-delf]');
+  if (del) {
+    e.stopPropagation();
+    const id = Number(del.dataset.delf);
+    if (confirm(`Supprimer le dossier « ${folderName(id)} » et tout son contenu ?`)) {
+      if (selected === id) selected = 'all';
+      send('bm_remove', { id });
+    }
+    return;
+  }
+  const s = e.target.closest('[data-sel]');
+  if (!s) return;
+  selected = s.dataset.sel === 'all' || s.dataset.sel === 'root' ? s.dataset.sel : Number(s.dataset.sel);
+  render();
+});
+
+$('#sources').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-import]');
+  if (!b) return;
+  send('bm_import_source', { kind: b.dataset.import, path: b.dataset.path });
+});
+
+$('#newfolder').onclick = () => {
+  const name = prompt('Nom du nouveau dossier :');
+  if (!name || !name.trim()) return;
+  send('bm_add', { parent: typeof selected === 'number' ? selected : null, title: name.trim(), url: '' });
+};
+$('#addbtn').onclick = () => { $('#addbar').classList.toggle('show'); $('#addUrl').focus(); };
+$('#addCancel').onclick = () => $('#addbar').classList.remove('show');
+$('#addbar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = $('#addUrl').value.trim();
+  if (!url) return;
+  const parent = $('#addFolder').value ? Number($('#addFolder').value) : null;
+  send('bm_add', { parent, title: $('#addTitle').value.trim() || url, url });
+  $('#addTitle').value = ''; $('#addUrl').value = '';
+  $('#addbar').classList.remove('show');
+});
+$('#showbar').onchange = (e) => send('bm_bar_toggle', { on: e.target.checked });
+$('#q').addEventListener('input', render);
+
+$('#importfile').onclick = () => { $('#filein').value = ''; $('#filein').click(); };
+$('#filein').addEventListener('change', () => {
+  const f = $('#filein').files[0];
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => send('bm_import_file', { name: f.name, data: reader.result });
+  reader.readAsDataURL(f);
+});
+$('#exportfile').onclick = () => send('bm_export_html');
+
+$('#list').addEventListener('click', (e) => {
+  const op = e.target.closest('[data-open]');
+  if (op) return send('open_url', { url: op.dataset.open });
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { editingId = Number(ed.dataset.edit); return render(); }
+  if (e.target.closest('[data-canceledit]')) { editingId = null; return render(); }
+  const del = e.target.closest('[data-del]');
+  if (del) return send('bm_remove', { id: Number(del.dataset.del) });
+});
+$('#list').addEventListener('submit', (e) => {
+  const f = e.target.closest('[data-editform]');
+  if (!f) return;
+  e.preventDefault();
+  const id = Number(f.dataset.editform);
+  const title = f.title.value.trim();
+  const url = f.url.value.trim();
+  const parent = f.parent.value ? Number(f.parent.value) : null;
+  editingId = null;
+  send('bm_update', { id, title, url, parent });
+});
+
+send('hello');
+send('bm_get');
+</script>
+</body>
+</html>

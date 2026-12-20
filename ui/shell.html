@@ -257,6 +257,48 @@ body.maximized .edge { display: none; }
 .homebar:hover { background: var(--hover); }
 .homebar .icon { width: 14px; height: 14px; }
 
+/* Navigation privée */
+body.private { --accent: #a78bfa; --accent-weak: color-mix(in srgb, #a78bfa 18%, transparent); }
+body.private::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 2px; background: #a78bfa; z-index: 50; pointer-events: none; }
+.pbadge { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border-radius: 999px; border: 0; background: transparent; color: var(--text-muted); font-size: 11.5px; flex: none; }
+.pbadge:hover { background: var(--hover); color: var(--text); }
+.pbadge .pdot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: #141414; flex: none; }
+.pbadge .pdot .icon { width: 12px; height: 12px; stroke-width: 2; }
+body.private .pbadge { background: color-mix(in srgb, #a78bfa 20%, transparent); color: #ddd6fe; }
+body.private .pbadge .pdot { background: #a78bfa !important; }
+#sidebar.icons .pbadge { padding: 0; width: 32px; height: 32px; justify-content: center; }
+#sidebar.icons .pbadge .plab { display: none; }
+
+/* Barre de favoris */
+#bmbar {
+  position: absolute; display: none; align-items: center; gap: 2px; padding: 0 6px;
+  background: var(--surface); border: var(--pane-border) solid var(--border); border-radius: var(--radius);
+  overflow: hidden; z-index: 2;
+}
+#bmbar.show { display: flex; }
+.bmi {
+  display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; max-width: 170px;
+  border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none;
+}
+.bmi:hover { background: var(--hover); color: var(--text); }
+.bmi .icon { width: 13px; height: 13px; flex: none; }
+.bmi span { overflow: hidden; text-overflow: ellipsis; }
+#bmbar .grow { flex: 1; }
+
+/* Étoile favoris */
+.ib.bm.on { color: var(--accent); }
+
+/* DevTools intégrés */
+.dt-frame .dt-head { height: 28px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 12px; }
+.dt-frame .dt-head .icon { width: 14px; height: 14px; }
+.dt-frame .dt-head .dtt { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
+.dt-frame .dt-head .ib { width: 22px; height: 22px; }
+.dt-frame .dt-head .ib.on { color: var(--accent); background: var(--accent-weak); }
+.splitter.dt_x { cursor: col-resize; }
+.splitter.dt_y { cursor: row-resize; }
+.splitter.dt_x::after { inset: calc(50% - 14px) calc(50% - 1px); }
+.splitter.dt_y::after { inset: calc(50% - 1px) calc(50% - 14px); }
+
 #resizer { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; z-index: 5; }
 #edgepeek { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 6; display: none; }
 </style>
@@ -274,6 +316,7 @@ body.maximized .edge { display: none; }
 <div id="resizer"></div>
 <div id="edgepeek"></div>
 <div id="strip" data-drag></div>
+<div id="bmbar"></div>
 <div id="panes"></div>
 <div id="toast"></div>
 <div id="ghost"></div>
@@ -331,13 +374,28 @@ function applyTheme() {
   const uc = $('#userchrome');
   if (uc.textContent !== S.user_chrome) uc.textContent = S.user_chrome;
   document.body.classList.toggle('maximized', S.window.maximized);
+  document.body.classList.toggle('private', !!S.private);
 }
 
 function draw() {
   pendingRender = false;
   drawSidebar();
+  drawBmBar();
   drawPanes();
   drawToast();
+}
+
+function drawBmBar() {
+  const bar = $('#bmbar');
+  const r = S.bm_bar;
+  if (!r || S.fullscreen) { bar.classList.remove('show'); return; }
+  bar.classList.add('show');
+  Object.assign(bar.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  const items = S.bookmarks_bar || [];
+  setHTML(bar, items.map((b) => b.folder
+    ? `<button class="bmi" data-bmfolder="${b.id}" title="${esc(b.title)}">${icon('folder')}<span>${esc(b.title)}</span></button>`
+    : `<button class="bmi" data-bmurl="${esc(b.url)}" title="${esc(b.title)}&#10;${esc(b.url)}">${icon('globe')}<span>${esc(b.title || hostOf(b.url))}</span></button>`
+  ).join('') + '<div class="grow"></div>' + `<button class="bmi" data-act="bookmarks" title="Gérer les favoris (Ctrl+Maj+O)">${icon('bookmark')}</button>`);
 }
 
 const winCtl = () => S.fullscreen ? '' : `<div class="winctl">
@@ -462,10 +520,15 @@ function drawSidebar() {
   const fb = (attrs, ic, title, extra = '') => `<button class="fb" ${attrs} title="${esc(title)}">${ic}${extra}</button>`;
   const shield = fb(`data-shield aria-pressed="${!shieldOff}"`, icon(shieldOff ? 'shieldoff' : 'shield'), shieldTitle,
     blocked && !shieldOff && !icons ? `<span class="num">${blocked > 999 ? '999+' : blocked}</span>` : '');
+  const pinfo = S.profile || { name: 'Personnel', color: '#7ea6e0', icon: 'home' };
+  const pbtn = S.private
+    ? `<button class="pbadge" data-profilemenu title="Navigation privée">${`<span class="pdot">${icon('incognito')}</span><span class="plab">Privée</span>`}</button>`
+    : `<button class="pbadge" data-profilemenu title="Profil : ${esc(pinfo.name)}"><span class="pdot" style="background:${esc(pinfo.color)}">${icon(pinfo.icon || 'user')}</span></button>`;
   setHTML($('#footer'), (icons
     ? fb('data-extmenu', icon('puzzle'), 'Extensions') + shield
     : `<div id="exts">${exts.slice(0, top ? 3 : 5).map((e) => fb(`data-ext="${esc(e.id)}"`, e.icon ? `<img src="${e.icon}" alt="">` : icon('puzzle'), e.name)).join('')}
          ${fb('data-extmenu', icon('puzzle'), 'Extensions')}</div>` + shield)
+    + pbtn
     + fb('data-act="cycle_layout"', icon(layoutIcon), `Disposition des panneaux : ${layoutNames[S.layout] || S.layout}`)
     + fb('data-act="settings"', icon('gear'), 'Paramètres')
     + (top ? winCtl() : ''));
@@ -499,6 +562,7 @@ function drawPanes() {
           <button class="ib" data-pnav="${p.loading ? 'stop' : 'reload'}" data-i="${i}" title="${p.loading ? 'Arrêter' : 'Recharger'}">${icon(p.loading ? 'stop' : 'reload')}</button>
           <div class="url ${showToast ? 'toast' : ''}" data-editurl="${i}">${insecure ? icon('warn') : ''}<span class="t">${urlText}</span></div>
           ${p.store_id ? `<button class="pill" data-store="${esc(p.store_id)}">${icon('download')}Ajouter à Ferrum</button>` : ''}
+          ${p.url.startsWith('http') ? `<button class="ib bm ${p.bookmarked ? 'on' : ''}" data-bookmark data-i="${i}" title="${p.bookmarked ? 'Modifier le favori (Ctrl+D)' : 'Ajouter aux favoris (Ctrl+D)'}">${icon(p.bookmarked ? 'bookmark_fill' : 'bookmark')}</button>` : ''}
           ${p.url.startsWith('http') ? `<button class="ib shield ${p.adblock_off || !S.adblock.enabled ? 'off' : ''}" data-shield data-i="${i}" title="Bloqueur">${icon(p.adblock_off || !S.adblock.enabled ? 'shieldoff' : 'shield')}${p.blocked && !p.adblock_off ? `<span class="num">${p.blocked > 999 ? '999+' : p.blocked}</span>` : ''}</button>` : ''}
           ${S.panes.length < 4 ? `<button class="ib" data-act="split_new" title="Nouveau panneau">${icon('split')}</button>` : ''}
           ${multi ? `<button class="ib" data-closepane="${i}" title="Fermer le panneau">${icon('x')}</button>` : ''}
@@ -513,6 +577,20 @@ function drawPanes() {
           <div class="homebar" data-act="new_tab">${icon('search')}<span>Rechercher ou saisir une adresse</span></div>
           ${!S.window.strip && !topBar ? winCtl() : ''}</div>` : '';
       html += `<div class="frame focused" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">${tb}</div>`;
+    }
+    if (S.devtools && S.devtools.rect) {
+      const d = S.devtools.rect;
+      const dock = S.devtools.dock || 'bottom';
+      html += `<div class="frame dt-frame" style="left:${d.x}px;top:${d.y}px;width:${d.w}px;height:${d.h}px">
+        <div class="dt-head">
+          ${icon('devtools')}
+          <span class="dtt">Outils de développement${S.devtools.title ? ' — ' + esc(S.devtools.title) : ''}</span>
+          <button class="ib ${dock === 'bottom' ? 'on' : ''}" data-dtdock="bottom" title="Ancrer en bas">${icon('dock_bottom')}</button>
+          <button class="ib ${dock === 'right' ? 'on' : ''}" data-dtdock="right" title="Ancrer à droite">${icon('dock_right')}</button>
+          <button class="ib" data-dtundock title="Ouvrir dans une fenêtre séparée">${icon('split')}</button>
+          <button class="ib" data-dtclose title="Fermer (Ctrl+Maj+I)">${icon('x')}</button>
+        </div>
+      </div>`;
     }
     S.splitters.forEach((s) => {
       html += `<div class="splitter ${s.kind}" data-split="${s.kind}" data-index="${s.index}"
@@ -608,6 +686,11 @@ function treeMenu(x, y) {
     item('Masquée', '', { cmd: 'sidebar_mode', mode: 'hidden' }, { checked: m === 'hidden' }),
     { sep: true },
     item('Mode compact', 'compact', { cmd: 'action', name: 'toggle_compact' }, { checked: S.compact }),
+    item('Barre de favoris', 'bookmark', { cmd: 'action', name: 'toggle_bookmarks_bar' }, { checked: !!S.bm_bar }),
+    { sep: true },
+    item('Favoris', 'bookmark_fill', { cmd: 'action', name: 'bookmarks' }, { kbd: 'Ctrl+Maj+O' }),
+    item('Historique', 'history', { cmd: 'action', name: 'history' }, { kbd: 'Ctrl+H' }),
+    item('Nouvelle fenêtre privée', 'incognito', { cmd: 'action', name: 'new_private_window' }, { kbd: 'Ctrl+Maj+N' }),
   ]);
 }
 
@@ -650,6 +733,25 @@ document.addEventListener('click', (e) => {
   if ((el = t.closest('[data-fhead]'))) return send('toggle_folder', { id: Number(el.dataset.fhead) });
   if ((el = t.closest('[data-ext]'))) { const r = el.getBoundingClientRect(); return send('ext_popup', { id: el.dataset.ext, x: r.left, above: r.top - 4, below: r.bottom + 4 }); }
   if ((el = t.closest('[data-extmenu]'))) { const r = el.getBoundingClientRect(); return extMenu(r.left, r.top); }
+  if ((el = t.closest('[data-profilemenu]'))) {
+    const r = el.getBoundingClientRect();
+    return el.closest('#sidebar.top')
+      ? send('profile_menu', { x: r.right - 250, y: r.bottom + 4 })
+      : send('profile_menu', { x: r.left, above: r.top - 4 });
+  }
+  if ((el = t.closest('[data-bookmark]'))) {
+    const r = el.getBoundingClientRect();
+    send('focus_pane', { index: Number(el.dataset.i), focus: false });
+    return send('bookmark_toggle', { x: r.right - 280, y: r.bottom + 4 });
+  }
+  if ((el = t.closest('[data-bmurl]'))) return send('open_url', { url: el.dataset.bmurl });
+  if ((el = t.closest('[data-bmfolder]'))) {
+    const r = el.getBoundingClientRect();
+    return send('bm_folder_menu', { id: Number(el.dataset.bmfolder), x: r.left, y: r.bottom + 4 });
+  }
+  if ((el = t.closest('[data-dtdock]'))) return send('devtools_dock', { dock: el.dataset.dtdock });
+  if ((el = t.closest('[data-dtundock]'))) return send('devtools_undock');
+  if ((el = t.closest('[data-dtclose]'))) return send('devtools_close');
   if ((el = t.closest('[data-shield]'))) {
     const r = el.getBoundingClientRect();
     if (el.dataset.i != null) send('focus_pane', { index: Number(el.dataset.i), focus: false });
@@ -746,7 +848,7 @@ document.addEventListener('pointerdown', (e) => {
     sp.setPointerCapture(e.pointerId);
     sp.classList.add('active');
     const kind = sp.dataset.split, index = Number(sp.dataset.index);
-    const vertical = kind === 'col' || kind === 'x';
+    const vertical = kind === 'col' || kind === 'x' || kind === 'dt_x';
     const move = (ev) => throttled(() => send('splitter', { kind, index, pos: vertical ? ev.clientX : ev.clientY }));
     const up = () => { sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up); sp.classList.remove('active'); };
     sp.addEventListener('pointermove', move);

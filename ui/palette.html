@@ -55,6 +55,29 @@ body { border: 1px solid var(--border); height: 100vh; }
 #ab .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #ab .links { display: flex; gap: 8px; margin-top: auto; }
 #ab .links .btn { flex: 1; justify-content: center; height: 28px; font-size: 12px; }
+
+/* Panneau favori */
+#bm { padding: 14px 16px; gap: 10px; }
+#bm h3 { margin: 0; font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+#bm h3 .icon { width: 15px; height: 15px; color: var(--accent); }
+#bm label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); }
+#bm input, #bm select { width: 100%; height: 30px; user-select: text; }
+#bm .newf { display: none; gap: 6px; }
+#bm .newf.show { display: flex; }
+#bm .links { display: flex; gap: 8px; margin-top: 2px; }
+#bm .links .btn { flex: 1; justify-content: center; height: 29px; font-size: 12px; }
+
+/* Panneau profils */
+#prof { padding: 8px; gap: 2px; }
+#prof .phead { font-size: 11.5px; color: var(--text-muted); padding: 4px 8px 6px; font-weight: 600; }
+.prow { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; border-radius: calc(var(--radius) - 2px); }
+.prow:hover { background: var(--hover); }
+.prow .pdot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #141414; flex: none; }
+.prow .pdot .icon { width: 13px; height: 13px; stroke-width: 2; }
+.prow .pname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .pwin { border: 0; background: transparent; color: var(--text-muted); width: 24px; height: 24px; border-radius: 4px; display: grid; place-items: center; padding: 0; }
+.prow .pwin:hover { background: var(--press); color: var(--text); }
+.prow .pcheck { color: var(--accent); display: grid; place-items: center; }
 </style>
 <style id="userchrome"></style>
 </head>
@@ -69,6 +92,8 @@ body { border: 1px solid var(--border); height: 100vh; }
 </div>
 <div class="view" id="menu"></div>
 <div class="view" id="ab"></div>
+<div class="view" id="bm"></div>
+<div class="view" id="prof"></div>
 <script>
 'use strict';
 const send = (cmd, o = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...o }));
@@ -78,6 +103,7 @@ const MODES = { current: '', new: 'Nouvel onglet', split: 'Nouveau panneau', com
 
 let P = null;
 let hist = [];
+let bms = [];
 let items = [];
 let sel = 0;
 let menuItems = [];
@@ -93,17 +119,21 @@ window.palette = {
     $('#userchrome').textContent = p.user_chrome || '';
     if (p.mode === 'menu') return openMenu(p.items);
     if (p.mode === 'adblock') return openAdblock(p);
+    if (p.mode === 'bookmark') return openBookmark(p);
+    if (p.mode === 'profiles') return openProfiles(p);
     show('addr');
     hist = [];
+    bms = [];
     $('#mode').textContent = MODES[p.mode] || '';
     const q = $('#q');
     q.value = p.mode === 'command' ? '>' : p.mode === 'current' ? p.current : '';
     setTimeout(() => { q.focus(); q.select(); }, 0);
     update();
   },
-  history(q, list) {
+  history(q, list, bookmarks = []) {
     if (q !== $('#q').value.trim()) return;
-    hist = list;
+    hist = list || [];
+    bms = bookmarks || [];
     build();
   },
 };
@@ -172,6 +202,90 @@ function openAdblock(p) {
   $('#abreload').onclick = () => send('pick', { ui: { cmd: 'nav', action: 'reload' } });
 }
 
+// ---------------------------------------------------------------- favori (Ctrl+D)
+function openBookmark(p) {
+  const el = $('#bm');
+  const opts = [`<option value="" ${p.parent == null ? 'selected' : ''}>Racine</option>`];
+  const walk = (parent, depth) => {
+    for (const f of (p.folders || []).filter((x) => (x.parent ?? null) === parent)) {
+      opts.push(`<option value="${f.id}" ${p.parent === f.id ? 'selected' : ''}>${'  '.repeat(depth)}${esc(f.title)}</option>`);
+      walk(f.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  el.innerHTML = `
+    <h3>${icon('bookmark_fill')}Favori enregistré</h3>
+    <label>Titre<input type="text" id="bmtitle" value="${esc(p.title)}"></label>
+    <label>Dossier<select id="bmfolder">${opts.join('')}<option value="__new__">+ Nouveau dossier…</option></select></label>
+    <div class="newf" id="bmnewrow"><input type="text" id="bmnewname" placeholder="Nom du nouveau dossier"></div>
+    <div class="links">
+      <button class="btn danger" id="bmdel">Supprimer</button>
+      <button class="btn primary" id="bmsave">Enregistrer</button>
+    </div>`;
+  show('bm');
+  reportSize(el);
+  const titleEl = $('#bmtitle');
+  setTimeout(() => { titleEl.focus(); titleEl.select(); }, 0);
+  $('#bmfolder').onchange = (e) => {
+    const isNew = e.target.value === '__new__';
+    $('#bmnewrow').classList.toggle('show', isNew);
+    if (isNew) setTimeout(() => $('#bmnewname').focus(), 0);
+    reportSize(el);
+  };
+  const save = () => {
+    const fv = $('#bmfolder').value;
+    if (fv === '__new__') {
+      send('pick', { ui: { cmd: 'bm_save_popup', id: p.id, title: titleEl.value.trim(), new_folder: $('#bmnewname').value.trim() || 'Nouveau dossier' } });
+    } else {
+      send('pick', { ui: { cmd: 'bm_save_popup', id: p.id, title: titleEl.value.trim(), parent: fv ? Number(fv) : null } });
+    }
+  };
+  $('#bmsave').onclick = save;
+  $('#bmdel').onclick = () => send('pick', { ui: { cmd: 'bm_remove', id: p.id } });
+  titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  $('#bmnewname').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+}
+
+// ---------------------------------------------------------------- profils
+function openProfiles(p) {
+  const el = $('#prof');
+  const rows = (p.profiles || []).map((pr) => {
+    const cur = pr.id === p.active && !p.private;
+    return `<div class="prow" data-switch="${esc(pr.id)}">
+      <span class="pdot" style="background:${esc(pr.color || '#7ea6e0')}">${icon(pr.icon || 'user')}</span>
+      <span class="pname">${esc(pr.name)}</span>
+      ${cur ? `<span class="pcheck" title="Profil actif">${icon('chev').replace('<path d="M7 10l5 5 5-5"/>', '<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</span>` : ''}
+      <button class="pwin" data-newwin="${esc(pr.id)}" title="Ouvrir dans une nouvelle fenêtre">${icon('split')}</button>
+    </div>`;
+  }).join('');
+  el.innerHTML = `<div class="phead">${p.private ? 'Navigation privée' : 'Profils'}</div>
+    ${rows}
+    <div class="msep"></div>
+    <div class="mi" data-priv><span class="ic">${icon('incognito')}</span><span class="lb">Nouvelle fenêtre privée</span><kbd>Ctrl+Maj+N</kbd></div>
+    <div class="mi" data-bm><span class="ic">${icon('bookmark')}</span><span class="lb">Favoris</span><kbd>Ctrl+Maj+O</kbd></div>
+    <div class="mi" data-hist><span class="ic">${icon('history')}</span><span class="lb">Historique</span><kbd>Ctrl+H</kbd></div>
+    <div class="msep"></div>
+    <div class="mi" data-manage><span class="ic">${icon('plus')}</span><span class="lb">Gérer les profils…</span></div>`;
+  show('prof');
+  reportSize(el);
+  el.querySelectorAll('[data-switch]').forEach((row) => {
+    row.onclick = (e) => {
+      if (e.target.closest('[data-newwin]')) return;
+      send('pick', { ui: { cmd: 'profile_switch', id: row.dataset.switch } });
+    };
+  });
+  el.querySelectorAll('[data-newwin]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      send('pick', { ui: { cmd: 'profile_open_window', id: btn.dataset.newwin } });
+    };
+  });
+  el.querySelector('[data-priv]').onclick = () => send('pick', { ui: { cmd: 'action', name: 'new_private_window' } });
+  el.querySelector('[data-bm]').onclick = () => send('pick', { ui: { cmd: 'action', name: 'bookmarks' } });
+  el.querySelector('[data-hist]').onclick = () => send('pick', { ui: { cmd: 'action', name: 'history' } });
+  el.querySelector('[data-manage]').onclick = () => send('pick', { ui: { cmd: 'open_url', url: 'ferrum://settings#profiles' } });
+}
+
 // ---------------------------------------------------------------- barre d'adresse
 function looksLikeUrl(s) {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) || /^(about|data|ferrum|edge|chrome-extension):/i.test(s) || (/^[^\s]+\.[a-z]{2,}(\/|:|$)/i.test(s)) || /^localhost(:\d+)?/.test(s);
@@ -187,7 +301,7 @@ function update() {
   const q = $('#q').value.trim();
   clearTimeout(qTimer);
   if (q && !q.startsWith('>')) qTimer = setTimeout(() => send('query', { q }), 40);
-  else hist = [];
+  else { hist = []; bms = []; }
   sel = 0;
   build();
 }
@@ -203,6 +317,7 @@ function build() {
     if (looksLikeUrl(q)) items.push({ kind: 'go', input: q, t1: q, icon: 'globe' });
     items.push({ kind: 'go', input: q, t1: q, t2: P.search_name, icon: 'search' });
     for (const t of P.tabs.filter((t) => matches(q, t.title, t.url)).slice(0, 6)) items.push({ kind: 'switch', group: 'Onglets', id: t.id, t1: t.title || t.url, t2: t.url, fav: t.favicon });
+    for (const b of bms) items.push({ kind: 'go', group: 'Favoris', input: b.url, raw: true, t1: b.title || b.url, t2: b.url, icon: 'bookmark_fill' });
     const open = new Set(P.tabs.map((t) => t.url));
     for (const h of hist) if (!open.has(h.url)) items.push({ kind: 'go', group: 'Historique', input: h.url, raw: true, t1: h.title || h.url, t2: h.url, icon: 'globe' });
     for (const c of P.commands.filter((c) => matches(q, c.label)).slice(0, 4)) items.push({ kind: 'action', group: 'Commandes', id: c.id, t1: c.label, hint: (c.keys || [])[0] || '' });

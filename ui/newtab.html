@@ -33,6 +33,15 @@ body.img .d:hover { background: rgba(255,255,255,.1); }
 .d .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); font-weight: 600; }
 .d .ic img { width: 20px; height: 20px; }
 .d span { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#priv {
+  display: none; max-width: 480px; padding: 14px 18px; border-radius: var(--radius);
+  background: color-mix(in srgb, #a78bfa 12%, var(--surface)); border: 1px solid color-mix(in srgb, #a78bfa 40%, var(--border));
+  text-align: center; gap: 6px; flex-direction: column; align-items: center;
+}
+body.private #priv { display: flex; }
+#priv .ph { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: #c4b5fd; }
+#priv .ph .icon { width: 20px; height: 20px; }
+#priv p { margin: 0; font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -40,6 +49,10 @@ body.img .d:hover { background: rgba(255,255,255,.1); }
 <main>
   <div id="clock"></div>
   <div id="greet"></div>
+  <div id="priv">
+    <div class="ph"><span id="privic"></span><span>Navigation privée</span></div>
+    <p>L'historique, les cookies, le cache et la session de cette fenêtre sont supprimés automatiquement à sa fermeture.</p>
+  </div>
   <form id="f"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="q" autocomplete="off" placeholder="Rechercher ou saisir une adresse"></form>
   <div id="dial"></div>
 </main>
@@ -60,6 +73,8 @@ function cssBackground(v) {
 window.ferrumHello = (d) => {
   const r = document.documentElement.style;
   for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
+  document.body.classList.toggle('private', !!d.private);
+  $('#privic').innerHTML = icon('incognito');
   const n = d.newtab;
   const hasImg = !!(n.background || '').trim();
   $('#bg').style.backgroundImage = cssBackground(n.background);

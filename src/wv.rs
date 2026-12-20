@@ -534,3 +534,30 @@ pub fn browser_version(wv: &WebView) -> String {
     }
     "130.0.0.0".into()
 }
+
+/// Récupère l'identifiant cible CDP (`targetId`) d'une WebView pour y attacher les DevTools intégrés.
+pub fn get_target_id(wv: &WebView, done: impl FnOnce(Option<String>) + 'static) {
+    let mut done = Some(done);
+    let res = unsafe {
+        wv.webview().CallDevToolsProtocolMethod(
+            &HSTRING::from("Target.getTargetInfo"),
+            &HSTRING::from("{}"),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, json| {
+                let id = if hr.is_ok() {
+                    serde_json::from_str::<serde_json::Value>(&json)
+                        .ok()
+                        .and_then(|v| v["targetInfo"]["targetId"].as_str().map(String::from))
+                } else {
+                    None
+                };
+                if let Some(d) = done.take() {
+                    d(id);
+                }
+                Ok(())
+            })),
+        )
+    };
+    if res.is_err() {
+        // CallDevToolsProtocolMethod refused synchronously
+    }
+}
