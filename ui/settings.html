@@ -702,8 +702,8 @@ window.ferrumHello = (d) => {
       value: eff.background,
       vidEl: vid,
       dim: eff.dim,
-      blur: curBlur,
-      region: bgGeom && bgGeom.stitched ? { x: bgGeom.x, y: bgGeom.y, w: window.innerWidth, h: window.innerHeight, winW: bgGeom.win_w, winH: bgGeom.win_h } : null,
+      blur: 0,
+      region: null,
       onResult: ({ isLight }) => {
         document.body.classList.toggle('img-light', isLight);
         document.body.classList.toggle('img-dark', !isLight);

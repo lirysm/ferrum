@@ -170,7 +170,7 @@ body.dragging #pinzone.show { display: grid; }
 #exts { display: flex; gap: 1px; flex: 1; min-width: 0; overflow: hidden; }
 #exts img { width: 16px; height: 16px; }
 .shield { display: inline-flex; align-items: center; gap: 2px; width: auto; padding: 0 6px; }
-.shield.off { color: color-mix(in srgb, var(--text-muted) 70%, transparent); }
+.shield.off { color: color-mix(in srgb, var(--sb-text-muted, var(--text-muted)) 70%, transparent); }
 
 /* Animations (respectent prefers-reduced-motion via common.css) */
 body:not(.resizing) #sidebar {
@@ -226,12 +226,21 @@ body.resizing #sidebar, body.resizing .frame { transition: none !important; }
 .frame.stitched .url .host { color: var(--sb-text, var(--text)); }
 .frame.stitched .homebar { color: var(--sb-text-muted, var(--text-muted)); }
 .frame.stitched .homebar:hover { background: var(--sb-hover, var(--hover)); color: var(--sb-text, var(--text)); }
-.frame.stitched .ib:disabled { opacity: .42; }
-.sb-on-dark .icon, .sb-on-dark .title, .sb-on-dark .fname, .sb-on-dark .url, .sb-on-dark .homebar { filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
-.sb-on-light .icon, .sb-on-light .title, .sb-on-light .fname, .sb-on-light .url, .sb-on-light .homebar { filter: drop-shadow(0 1px 2px rgba(255,255,255,.7)); }
+.frame.stitched .ib:disabled { opacity: .56; }
+#sidebar.sb-on-dark .ib:disabled, #sidebar.sb-on-light .ib:disabled { opacity: .56; }
+.sb-on-dark .icon { filter: drop-shadow(0 0 2px rgba(0,0,0,.92)) drop-shadow(0 1px 4px rgba(0,0,0,.78)); stroke-width: 1.75; }
+.sb-on-dark.media-scrim .icon { filter: drop-shadow(0 0 1.5px rgba(0,0,0,1)) drop-shadow(0 0 4px rgba(0,0,0,.95)) drop-shadow(0 1px 6px rgba(0,0,0,.85)); stroke-width: 1.85; }
+.sb-on-light .icon { filter: drop-shadow(0 0 2px rgba(255,255,255,.96)) drop-shadow(0 1px 4px rgba(255,255,255,.85)); stroke-width: 1.75; }
+.sb-on-light.media-scrim .icon { filter: drop-shadow(0 0 1.5px rgba(255,255,255,1)) drop-shadow(0 0 4px rgba(255,255,255,.96)) drop-shadow(0 1px 6px rgba(255,255,255,.9)); stroke-width: 1.85; }
+.sb-on-dark .winctl .icon, .sb-on-light .winctl .icon { stroke-width: 1.5; }
+.sb-on-dark .title, .sb-on-dark .fname, .sb-on-dark .url .t, .sb-on-dark .homebar, .sb-on-dark #newtab span, .sb-on-dark .num, .sb-on-dark .count, #strip.sb-on-dark .title { text-shadow: 0 0 3px rgba(0,0,0,.9), 0 1px 4px rgba(0,0,0,.75); }
+.sb-on-dark.media-scrim .title, .sb-on-dark.media-scrim .fname, .sb-on-dark.media-scrim .url .t, .sb-on-dark.media-scrim .homebar, .sb-on-dark.media-scrim #newtab span, .sb-on-dark.media-scrim .num, .sb-on-dark.media-scrim .count, #strip.sb-on-dark.media-scrim .title { text-shadow: 0 0 2px rgba(0,0,0,1), 0 0 5px rgba(0,0,0,.95), 0 1px 6px rgba(0,0,0,.85); }
+.sb-on-light .title, .sb-on-light .fname, .sb-on-light .url .t, .sb-on-light .homebar, .sb-on-light #newtab span, .sb-on-light .num, .sb-on-light .count, #strip.sb-on-light .title { text-shadow: 0 0 3px rgba(255,255,255,.95), 0 1px 4px rgba(255,255,255,.85); }
+.sb-on-light.media-scrim .title, .sb-on-light.media-scrim .fname, .sb-on-light.media-scrim .url .t, .sb-on-light.media-scrim .homebar, .sb-on-light.media-scrim #newtab span, .sb-on-light.media-scrim .num, .sb-on-light.media-scrim .count, #strip.sb-on-light.media-scrim .title { text-shadow: 0 0 2px rgba(255,255,255,1), 0 0 5px rgba(255,255,255,.96), 0 1px 6px rgba(255,255,255,.9); }
 body.zero-gap .frame { border-left-width: 0; border-right-width: 0; border-bottom-width: 0; border-radius: 0; }
 .toolbar { height: var(--tb-h); display: flex; align-items: center; gap: 1px; padding: 0 0 0 4px; }
 .frame:not(.focused) .toolbar { color: var(--text-muted); }
+.frame.stitched:not(.focused) .toolbar { color: var(--sb-text-muted, var(--text-muted)); }
 .url {
   flex: 1; min-width: 60px; height: calc(var(--tb-h) - 10px); display: flex; align-items: center; gap: 6px;
   padding: 0 8px; border-radius: calc(var(--radius) - 2px); color: var(--text-muted); margin: 0 4px; cursor: text;
@@ -254,7 +263,7 @@ body.zero-gap .frame { border-left-width: 0; border-right-width: 0; border-botto
 /* ---------------- Barre de titre intégrée ---------------- */
 #strip { position: absolute; display: none; align-items: center; gap: 1px; }
 #strip.show { display: flex; }
-#strip .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-muted); padding: 0 8px; align-self: stretch; display: flex; align-items: center; }
+#strip .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--sb-text, var(--text-muted)); padding: 0 8px; align-self: stretch; display: flex; align-items: center; }
 .winctl { display: flex; align-self: stretch; flex: none; }
 .winctl button { width: 40px; border: 0; background: transparent; color: var(--sb-text-muted, var(--text-muted)); display: grid; place-items: center; padding: 0; }
 .winctl button:hover { background: var(--sb-hover, var(--hover)); color: var(--sb-text, var(--text)); }
@@ -533,65 +542,39 @@ function applyTheme() {
 function adaptMediaContrast() {
   if (!S || !window.FerrumBg) return;
   const ubg = S.ui_bg || { value: '', dim: 0, blur: 0, linked: false };
-  const sbZones = ['#top', '#essentials', '#newtab', '#tree', '#footer'].map((sel) => $(sel)).filter(Boolean);
+  // Nettoie d'éventuelles variables résiduelles sur les sous-éléments (les variables sont posées sur les conteneurs).
+  ['#top', '#essentials', '#newtab', '#tree', '#footer'].forEach((sel) => FerrumBg.clearAdaptiveVars($(sel)));
+  document.querySelectorAll('.frame.stitched .toolbar').forEach((tb) => FerrumBg.clearAdaptiveVars(tb));
+
+  const sbEl = $('#sidebar');
   const stripEl = $('#strip');
-  const stitchedTbs = [...document.querySelectorAll('.frame.stitched .toolbar')];
+  const stitchedFrames = IS_OVERLAY ? [] : [...document.querySelectorAll('.frame.stitched')];
   const vid = $('#bgvid');
-  const winW = (S.window && S.window.w) || window.innerWidth;
-  const winH = (S.window && S.window.h) || window.innerHeight;
-  const xOff = (IS_OVERLAY && S.sidebar.position === 'right') ? Math.max(0, winW - ((S.sidebar.rect && S.sidebar.rect.w) || window.innerWidth)) : 0;
 
   if (!ubg.value) {
-    [...sbZones, stripEl, ...stitchedTbs].forEach((el) => FerrumBg.clearAdaptiveVars(el));
+    [sbEl, stripEl, ...stitchedFrames].forEach((el) => FerrumBg.clearAdaptiveVars(el));
     return;
   }
 
-  const sampleZone = (el, customRect = null) => {
-    if (!el) return;
-    const rc = customRect || el.getBoundingClientRect();
-    if (!rc || rc.width < 2 || rc.height < 2) {
-      FerrumBg.clearAdaptiveVars(el);
-      return;
-    }
-    FerrumBg.sampleLuminance({
-      value: ubg.value,
-      vidEl: vid,
-      dim: ubg.dim || 0,
-      blur: ubg.blur || 0,
-      region: { x: rc.left + xOff, y: rc.top, w: rc.width, h: rc.height, winW, winH },
-      onResult: ({ isLight }) => FerrumBg.applyAdaptiveVars(el, isLight, { needsScrim: false }),
-    });
-  };
+  const useSb = S.sidebar.style !== 'card';
+  const useStrip = !IS_OVERLAY && stripEl && stripEl.classList.contains('show');
+  if (!useSb) FerrumBg.clearAdaptiveVars(sbEl);
+  if (!useStrip) FerrumBg.clearAdaptiveVars(stripEl);
 
-  if (S.sidebar.style === 'card') {
-    sbZones.forEach((el) => FerrumBg.clearAdaptiveVars(el));
-  } else {
-    for (const el of sbZones) {
-      if (el.id === 'tree') {
-        // Mesure uniquement les éléments réellement présents dans #tree (jamais l'espace vide en dessous).
-        const kids = [...el.querySelectorAll(':scope > :not(#treeend)')];
-        let l = Infinity, t0 = Infinity, r0 = -Infinity, b0 = -Infinity;
-        for (const k of kids) {
-          const kr = k.getBoundingClientRect();
-          if (kr.width < 1 || kr.height < 1) continue;
-          l = Math.min(l, kr.left); t0 = Math.min(t0, kr.top);
-          r0 = Math.max(r0, kr.right); b0 = Math.max(b0, kr.bottom);
-        }
-        if (isFinite(l) && r0 > l && b0 > t0) {
-          sampleZone(el, { left: l, top: t0, width: r0 - l, height: b0 - t0 });
-        } else {
-          FerrumBg.clearAdaptiveVars(el);
-        }
-      } else {
-        sampleZone(el);
-      }
-    }
-  }
-  if (!IS_OVERLAY) {
-    if (stripEl && stripEl.classList.contains('show')) sampleZone(stripEl);
-    else FerrumBg.clearAdaptiveVars(stripEl);
-    stitchedTbs.forEach((tb) => sampleZone(tb));
-  }
+  // Échantillonnage unifié sur l'image complète (identique à newtab.html et settings.html)
+  // pour que barre d'onglets, barre d'URL, accueil et paramètres basculent exactement au même seuil.
+  FerrumBg.sampleLuminance({
+    value: ubg.value,
+    vidEl: vid,
+    dim: ubg.dim || 0,
+    blur: 0,
+    region: null,
+    onResult: ({ isLight, needsScrim }) => {
+      if (useSb && sbEl) FerrumBg.applyAdaptiveVars(sbEl, isLight, { needsScrim });
+      if (useStrip && stripEl) FerrumBg.applyAdaptiveVars(stripEl, isLight, { needsScrim });
+      stitchedFrames.forEach((fr) => FerrumBg.applyAdaptiveVars(fr, isLight, { needsScrim }));
+    },
+  });
 }
 
 function draw() {

@@ -8,8 +8,13 @@
 <script src="/i18n.js"></script>
 <style>
 html { overflow: hidden; background: transparent; user-select: none; }
-body { overflow: hidden; background: var(--pal-bg-eff, var(--surface)); border: var(--pal-bw, 1px) solid var(--pal-border, var(--border)); height: 100vh; border-radius: var(--pal-radius, var(--radius)); color: var(--pal-text, var(--text)); user-select: none; }
-.view { display: none; }
+body { position: relative; overflow: hidden; background: var(--pal-bg-solid, var(--surface)); border: 0; height: 100vh; border-radius: var(--pal-radius, var(--radius)); color: var(--pal-text, var(--text)); user-select: none; }
+body::after { content: ""; position: fixed; inset: 0; z-index: 10; pointer-events: none; border: var(--pal-bw, 1px) solid var(--pal-border, var(--border)); border-radius: var(--pal-radius, var(--radius)); }
+#pal-backdrop { position: fixed; inset: 0; z-index: 0; display: none; pointer-events: none; background-size: 100% 100%; background-position: center; background-repeat: no-repeat; }
+body.pal-has-backdrop #pal-backdrop { display: block; }
+body.pal-has-backdrop.pal-blur #pal-backdrop { filter: blur(18px) saturate(1.22); transform: scale(1.08); }
+#pal-tint { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: var(--pal-bg-eff, var(--surface)); }
+.view { display: none; position: relative; z-index: 2; }
 #addr.view { height: 100%; }
 .view.on { display: flex; flex-direction: column; }
 .view.on.anim-in { animation: popIn var(--dur-fast) var(--ease-out); }
@@ -119,6 +124,8 @@ body.pal-no-hints .item .hint { display: none; }
 <style id="userchrome"></style>
 </head>
 <body>
+<div id="pal-backdrop"></div>
+<div id="pal-tint"></div>
 <div class="view" id="addr">
   <div id="bar">
     <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
@@ -177,21 +184,29 @@ function hexLum(hex) {
   const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
   return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
 }
-function applyPaletteCfg(pc) {
+function applyPaletteCfg(pc, backdropUrl = '') {
   const r = document.documentElement.style;
+  const bd = $('#pal-backdrop');
   const clr = () => {
-    for (const k of ['--pal-bg', '--pal-bg-eff', '--pal-border', '--pal-bw', '--pal-accent', '--pal-radius', '--pal-font-size', '--pal-text', '--pal-muted', '--pal-icon', '--pal-url-color', '--pal-url-size']) r.removeProperty(k);
-    document.body.classList.remove('pal-compact', 'pal-no-icons', 'pal-no-urls', 'pal-no-hints', 'pal-no-mode', 'pal-no-search-icon', 'pal-no-groups', 'pal-url-below');
+    for (const k of ['--pal-bg', '--pal-bg-solid', '--pal-bg-eff', '--pal-border', '--pal-bw', '--pal-accent', '--pal-radius', '--pal-font-size', '--pal-text', '--pal-muted', '--pal-icon', '--pal-url-color', '--pal-url-size']) r.removeProperty(k);
+    document.body.classList.remove('pal-compact', 'pal-no-icons', 'pal-no-urls', 'pal-no-hints', 'pal-no-mode', 'pal-no-search-icon', 'pal-no-groups', 'pal-url-below', 'pal-has-backdrop', 'pal-blur');
+    if (bd) bd.style.backgroundImage = 'none';
   };
   if (!pc) { clr(); return; }
   const themeSurf = (P && P.theme && P.theme['--surface']) || '#1d1d1d';
   const baseBg = (pc.bg || '').trim() || themeSurf;
   pc.bg ? r.setProperty('--pal-bg', pc.bg) : r.removeProperty('--pal-bg');
-  if (pc.transparent) {
+  r.setProperty('--pal-bg-solid', baseBg);
+  if (pc.transparent && backdropUrl) {
     const op = Math.max(0.08, Math.min(1, Number(pc.bg_opacity ?? 0.78)));
     const rgb = hexToRgb(baseBg) || [29, 29, 29];
+    if (bd) bd.style.backgroundImage = `url("${backdropUrl}")`;
+    document.body.classList.add('pal-has-backdrop');
+    document.body.classList.toggle('pal-blur', pc.blur !== false);
     r.setProperty('--pal-bg-eff', `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${op.toFixed(2)})`);
   } else {
+    document.body.classList.remove('pal-has-backdrop', 'pal-blur');
+    if (bd) bd.style.backgroundImage = 'none';
     r.setProperty('--pal-bg-eff', baseBg);
   }
   const bw = Math.max(0, Math.min(3, Number(pc.border_width ?? 1)));
@@ -239,7 +254,7 @@ window.palette = {
     if (p.mode === 'bookmark') { applyPaletteCfg(null); return openBookmark(p); }
     if (p.mode === 'profiles') { applyPaletteCfg(null); return openProfiles(p); }
     const pc = p.palette_cfg || null;
-    applyPaletteCfg(pc);
+    applyPaletteCfg(pc, p.backdrop_url || '');
     show('addr');
     hist = [];
     bms = [];

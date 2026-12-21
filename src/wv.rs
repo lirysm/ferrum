@@ -194,180 +194,91 @@ pub fn set_rounded_corners(wv: &WebView, radius_px: i32, round_top: bool) {
     }
 }
 
-/// Active ou désactive le fond Acrylic (flou d'arrière-plan natif Windows) sur une fenêtre
-/// popup sans bordure transparente (`palette_win`).
-/// - Ne pose jamais de `SetWindowRgn` GDI (cela casse la composition Acrylic sur Windows 11).
-/// - `blur == true` : conserve le blur-behind régional vide de `tao`, applique les coins arrondis
-///   natifs DWM et active `ACCENT_ENABLE_ACRYLICBLURBEHIND`.
-/// - `blur == false` : désactive l'acrylique et rétablit la transparence par pixel nette (sans flou),
-///   avec `border-radius` CSS anti-aliasé.
-/// Retire uniquement `WS_SYSMENU` (sans ajouter `WS_POPUP`) pour empêcher Windows 11 de dessiner
-/// un bouton de fermeture fantôme lorsque `DWMSBT_TRANSIENTWINDOW` (Acrylic) est actif.
-pub fn strip_sysmenu(hwnd: HWND) {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_SYSMENU,
-    };
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-        if (style & WS_SYSMENU.0 as isize) != 0 {
-            let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style & !(WS_SYSMENU.0 as isize));
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                0,
-                0,
-                0,
-                0,
-                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-            );
-        }
-    }
+/// Encode un buffer BGR 24 bits aligné sur 4 octets (bottom-up) en fichier BMP non compressé en mémoire.
+pub fn encode_bmp_24(width: u32, height: u32, raw_bottom_up_bgr: &[u8]) -> Vec<u8> {
+    let pixel_offset: u32 = 54;
+    let img_size = raw_bottom_up_bgr.len() as u32;
+    let file_size = pixel_offset.saturating_add(img_size);
+    let mut out = Vec::with_capacity(file_size as usize);
+    // BITMAPFILEHEADER (14 octets)
+    out.extend_from_slice(b"BM");
+    out.extend_from_slice(&file_size.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&pixel_offset.to_le_bytes());
+    // BITMAPINFOHEADER (40 octets)
+    out.extend_from_slice(&40u32.to_le_bytes());
+    out.extend_from_slice(&(width as i32).to_le_bytes());
+    out.extend_from_slice(&(height as i32).to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&24u16.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes()); // BI_RGB
+    out.extend_from_slice(&img_size.to_le_bytes());
+    out.extend_from_slice(&0i32.to_le_bytes());
+    out.extend_from_slice(&0i32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(raw_bottom_up_bgr);
+    out
 }
 
-pub fn set_window_backdrop(hwnd: HWND, blur: bool, dark: bool, radius_px: i32) {
+/// Capture une région écran en BMP 24 bits en mémoire via Win32 `BitBlt` (fenêtre unique,
+/// aucune fenêtre OS séparée). Utilisée juste avant d'afficher la popup `Ctrl+T` transparente.
+pub fn capture_screen_bmp(x: i32, y: i32, w: i32, h: i32) -> Option<Vec<u8>> {
     use std::ffi::c_void;
-    use std::sync::OnceLock;
-    use windows::Win32::Graphics::Dwm::{
-        DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
-        DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
-        DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWCP_DONOTROUND, DWMWCP_ROUND, DWMWCP_ROUNDSMALL,
-        DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND,
+    use windows::Win32::Graphics::Gdi::{
+        BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC,
+        SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
     };
-    use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn, HRGN};
-    use windows::Win32::UI::Controls::MARGINS;
-
-    #[repr(C)]
-    struct AccentPolicy {
-        accent_state: u32,
-        accent_flags: u32,
-        gradient_color: u32,
-        animation_id: u32,
+    if w <= 0 || h <= 0 || w > 4096 || h > 4096 {
+        return None;
     }
-    #[repr(C)]
-    struct WindowCompositionAttribData {
-        attrib: u32,
-        pv_data: *mut c_void,
-        cb_data: usize,
-    }
-    type SwcaFn = unsafe extern "system" fn(HWND, *mut WindowCompositionAttribData) -> i32;
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
-        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *mut c_void;
-    }
-
-    static SWCA: OnceLock<Option<SwcaFn>> = OnceLock::new();
-    let swca = *SWCA.get_or_init(|| unsafe {
-        let mod_name: Vec<u16> = "user32.dll\0".encode_utf16().collect();
-        let hmod = GetModuleHandleW(mod_name.as_ptr());
-        if hmod.is_null() {
+    unsafe {
+        let screen_dc = GetDC(None);
+        if screen_dc.is_invalid() {
             return None;
         }
-        let proc = GetProcAddress(hmod, b"SetWindowCompositionAttribute\0".as_ptr());
-        if proc.is_null() {
+        let mem_dc = CreateCompatibleDC(Some(screen_dc));
+        if mem_dc.is_invalid() {
+            ReleaseDC(None, screen_dc);
+            return None;
+        }
+        let bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: h,
+                biPlanes: 1,
+                biBitCount: 24,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut c_void = std::ptr::null_mut();
+        let hbm = match CreateDIBSection(Some(mem_dc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0) {
+            Ok(hb) => hb,
+            Err(_) => {
+                let _ = DeleteDC(mem_dc);
+                ReleaseDC(None, screen_dc);
+                return None;
+            }
+        };
+        let old = SelectObject(mem_dc, hbm.into());
+        let blt_ok = BitBlt(mem_dc, 0, 0, w, h, Some(screen_dc), x, y, SRCCOPY).is_ok();
+        let res = if blt_ok && !bits.is_null() {
+            let stride = ((w as usize * 3) + 3) & !3;
+            let len = stride * h as usize;
+            let slice = std::slice::from_raw_parts(bits as *const u8, len);
+            Some(encode_bmp_24(w as u32, h as u32, slice))
+        } else {
             None
-        } else {
-            Some(std::mem::transmute::<*mut c_void, SwcaFn>(proc))
-        }
-    });
-
-    const WCA_ACCENT_POLICY: u32 = 19;
-    const ACCENT_DISABLED: u32 = 0;
-
-    unsafe {
-        let _ = SetWindowRgn(hwnd, None, true);
-        if let Some(f) = swca {
-            let mut policy = AccentPolicy {
-                accent_state: ACCENT_DISABLED,
-                accent_flags: 0,
-                gradient_color: 0,
-                animation_id: 0,
-            };
-            let mut data = WindowCompositionAttribData {
-                attrib: WCA_ACCENT_POLICY,
-                pv_data: (&mut policy as *mut AccentPolicy).cast(),
-                cb_data: std::mem::size_of::<AccentPolicy>(),
-            };
-            let _ = f(hwnd, &mut data);
-        }
-
-        if blur {
-            strip_sysmenu(hwnd);
-            let bb = DWM_BLURBEHIND {
-                dwFlags: DWM_BB_ENABLE,
-                fEnable: false.into(),
-                hRgnBlur: HRGN::default(),
-                fTransitionOnMaximized: false.into(),
-            };
-            let _ = DwmEnableBlurBehindWindow(hwnd, &bb);
-            let margins = MARGINS {
-                cxLeftWidth: -1,
-                cxRightWidth: -1,
-                cyTopHeight: -1,
-                cyBottomHeight: -1,
-            };
-            let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-            let dark_val: i32 = if dark { 1 } else { 0 };
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_USE_IMMERSIVE_DARK_MODE,
-                &dark_val as *const _ as _,
-                std::mem::size_of_val(&dark_val) as u32,
-            );
-            let pref = if radius_px <= 0 {
-                DWMWCP_DONOTROUND
-            } else if radius_px <= 6 {
-                DWMWCP_ROUNDSMALL
-            } else {
-                DWMWCP_ROUND
-            };
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_WINDOW_CORNER_PREFERENCE,
-                &pref as *const _ as _,
-                std::mem::size_of_val(&pref) as u32,
-            );
-            let backdrop = DWMSBT_TRANSIENTWINDOW;
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_SYSTEMBACKDROP_TYPE,
-                &backdrop as *const _ as _,
-                std::mem::size_of_val(&backdrop) as u32,
-            );
-        } else {
-            let backdrop = DWMSBT_NONE;
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_SYSTEMBACKDROP_TYPE,
-                &backdrop as *const _ as _,
-                std::mem::size_of_val(&backdrop) as u32,
-            );
-            let margins = MARGINS {
-                cxLeftWidth: 0,
-                cxRightWidth: 0,
-                cyTopHeight: 0,
-                cyBottomHeight: 0,
-            };
-            let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-            let pref = DWMWCP_DONOTROUND;
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_WINDOW_CORNER_PREFERENCE,
-                &pref as *const _ as _,
-                std::mem::size_of_val(&pref) as u32,
-            );
-            let region = CreateRectRgn(0, 0, -1, -1);
-            let bb = DWM_BLURBEHIND {
-                dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
-                fEnable: true.into(),
-                hRgnBlur: region,
-                fTransitionOnMaximized: false.into(),
-            };
-            let _ = DwmEnableBlurBehindWindow(hwnd, &bb);
-            let _ = DeleteObject(region.into());
-        }
+        };
+        let _ = SelectObject(mem_dc, old);
+        let _ = DeleteObject(hbm.into());
+        let _ = DeleteDC(mem_dc);
+        ReleaseDC(None, screen_dc);
+        res
     }
 }
 
@@ -1028,5 +939,22 @@ mod tests {
         let fonts = installed_fonts();
         assert!(!fonts.is_empty(), "expected at least one installed system font");
         assert!(fonts.iter().all(|f| !f.is_empty() && !f.starts_with('@')));
+    }
+
+    #[test]
+    fn encode_bmp_24_valid_header_and_size() {
+        // 2x2 BGR avec padding de ligne (stride = 8 octets, total pixel = 16 octets)
+        let raw = vec![0x11u8; 16];
+        let bmp = encode_bmp_24(2, 2, &raw);
+        assert_eq!(&bmp[0..2], b"BM");
+        assert_eq!(u32::from_le_bytes(bmp[2..6].try_into().unwrap()), 54 + 16);
+        assert_eq!(u32::from_le_bytes(bmp[10..14].try_into().unwrap()), 54);
+        assert_eq!(u32::from_le_bytes(bmp[14..18].try_into().unwrap()), 40);
+        assert_eq!(i32::from_le_bytes(bmp[18..22].try_into().unwrap()), 2);
+        assert_eq!(i32::from_le_bytes(bmp[22..26].try_into().unwrap()), 2);
+        assert_eq!(u16::from_le_bytes(bmp[26..28].try_into().unwrap()), 1);
+        assert_eq!(u16::from_le_bytes(bmp[28..30].try_into().unwrap()), 24);
+        assert_eq!(bmp.len(), 70);
+        assert_eq!(&bmp[54..], raw.as_slice());
     }
 }

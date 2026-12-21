@@ -264,11 +264,11 @@ pub struct PaletteConfig {
     pub font_size: f64,
     pub compact: bool,
     pub bg: String,
-    /// Fond translucide (nécessite une fenêtre transparente dédiée)
+    /// Fond translucide (capture d'arrière-plan en mémoire dans la fenêtre unique)
     pub transparent: bool,
     /// Opacité du fond en mode transparent (0.08..=1.0)
     pub bg_opacity: f64,
-    /// Flou d'arrière-plan natif Windows (Acrylic) quand `transparent` est actif
+    /// Flou d'arrière-plan CSS quand `transparent` est actif
     pub blur: bool,
     pub border_color: String,
     pub border_width: f64,

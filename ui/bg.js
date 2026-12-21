@@ -197,9 +197,9 @@
     c.height = ch;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
-    // Pré-remplit avec le vrai fond CSS afin que les PNG/WebP semi-transparents se mélangent fidèlement.
-    const bgCss = (typeof document !== 'undefined' && document.body && typeof getComputedStyle === 'function')
-      ? getComputedStyle(document.body).backgroundColor
+    // Pré-remplit avec le vrai fond du thème (--bg) afin d'éviter toute rétroaction de body.img-light/dark.
+    const bgCss = (typeof document !== 'undefined' && document.documentElement && typeof getComputedStyle === 'function')
+      ? (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#141414')
       : '#141414';
     const [br, bg, bb] = parseCssRgb(bgCss);
     ctx.fillStyle = `rgb(${br},${bg},${bb})`;
@@ -291,19 +291,19 @@
     if (!el) return;
     const s = el.style;
     if (isLight) {
-      s.setProperty('--sb-text', '#111318');
-      s.setProperty('--sb-text-muted', '#232832');
-      s.setProperty('--sb-hover', 'rgba(0,0,0,0.09)');
-      s.setProperty('--sb-press', 'rgba(0,0,0,0.16)');
-      s.setProperty('--sb-border', 'rgba(0,0,0,0.18)');
-      s.setProperty('--sb-active-bg', 'rgba(0,0,0,0.13)');
+      s.setProperty('--sb-text', '#0b0d12');
+      s.setProperty('--sb-text-muted', '#181c24');
+      s.setProperty('--sb-hover', 'rgba(0,0,0,0.10)');
+      s.setProperty('--sb-press', 'rgba(0,0,0,0.18)');
+      s.setProperty('--sb-border', 'rgba(0,0,0,0.20)');
+      s.setProperty('--sb-active-bg', 'rgba(0,0,0,0.14)');
     } else {
-      s.setProperty('--sb-text', '#f5f7fa');
-      s.setProperty('--sb-text-muted', '#d8dee9');
-      s.setProperty('--sb-hover', 'rgba(255,255,255,0.11)');
-      s.setProperty('--sb-press', 'rgba(255,255,255,0.18)');
-      s.setProperty('--sb-border', 'rgba(255,255,255,0.18)');
-      s.setProperty('--sb-active-bg', 'rgba(255,255,255,0.16)');
+      s.setProperty('--sb-text', '#ffffff');
+      s.setProperty('--sb-text-muted', '#eef2f8');
+      s.setProperty('--sb-hover', 'rgba(255,255,255,0.13)');
+      s.setProperty('--sb-press', 'rgba(255,255,255,0.20)');
+      s.setProperty('--sb-border', 'rgba(255,255,255,0.20)');
+      s.setProperty('--sb-active-bg', 'rgba(255,255,255,0.18)');
     }
     el.classList.toggle('sb-on-light', !!isLight);
     el.classList.toggle('sb-on-dark', !isLight);
