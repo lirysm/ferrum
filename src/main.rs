@@ -20,6 +20,7 @@ mod i18n;
 mod profiles;
 mod session;
 mod shortcuts;
+mod updater;
 mod wv;
 
 use std::borrow::Cow;
@@ -79,6 +80,8 @@ pub enum UserEvent {
     Focused(Id),
     UiFocused,
     DevToolsReady(Id, Option<String>),
+    UpdateChecked(bool, Result<Option<updater::ReleaseInfo>, String>),
+    UpdateDownloaded(Result<PathBuf, String>),
     Tick,
 }
 
@@ -268,6 +271,8 @@ struct Layout {
     splitters: Vec<Splitter>,
     /// Bande de titre (mode compact)
     strip: Option<R>,
+    /// Bandeau de mise à jour disponible
+    update_bar: Option<R>,
     /// Barre de favoris optionnelle
     bm_bar: Option<R>,
     /// Panneau DevTools ancré
@@ -280,6 +285,8 @@ const ICON_RAIL: f64 = 52.0;
 const TOPBAR_H: f64 = 40.0;
 /// Hauteur de la bande de titre en mode compact.
 const STRIP_H: f64 = 34.0;
+/// Hauteur du bandeau de mise à jour.
+const UPDATE_BAR_H: f64 = 36.0;
 /// Hauteur de la barre de favoris.
 const BM_BAR_H: f64 = 30.0;
 /// Hauteur de l'en-tête du panneau DevTools intégré.
@@ -471,6 +478,7 @@ struct App {
     quit: bool,
     user_chrome: String,
     user_content: String,
+    update: updater::UpdateStatus,
 }
 
 fn parse_debug_port(extra_args: &str) -> Option<u16> {
@@ -658,6 +666,7 @@ impl App {
             quit: false,
             user_chrome,
             user_content,
+            update: updater::UpdateStatus::new(),
         };
         if !app.private && app.cfg.adblock.enabled && stale {
             app.rebuild_adblock(false);
@@ -671,6 +680,9 @@ impl App {
         app.refresh_extensions();
         app.relayout();
         app.ensure_palette();
+        if !app.private && app.cfg.check_updates && std::env::var_os("FERRUM_NO_UPDATE_CHECK").is_none() {
+            app.check_for_updates(false);
+        }
         Ok(app)
     }
 
@@ -709,12 +721,92 @@ impl App {
         self.window_fullscreen || self.window.is_maximized()
     }
 
+    fn show_update_bar(&self) -> bool {
+        self.fullscreen_tab.is_none()
+            && !self.update.banner_hidden
+            && self.update.release.is_some()
+            && matches!(self.update.state.as_str(), "available" | "downloading")
+    }
+
+    fn check_for_updates(&mut self, manual: bool) {
+        if matches!(self.update.state.as_str(), "checking" | "downloading") {
+            return;
+        }
+        if manual || self.update.state == "idle" {
+            self.update.state = "checking".into();
+            self.update.error.clear();
+            self.ui_dirty = true;
+            self.broadcast_settings();
+        }
+        let proxy = self.proxy.clone();
+        let delay = if manual {
+            Duration::ZERO
+        } else if std::env::var_os("FERRUM_UPDATE_URL").is_some() {
+            Duration::from_millis(100)
+        } else {
+            Duration::from_secs(2)
+        };
+        std::thread::spawn(move || {
+            if !delay.is_zero() {
+                std::thread::sleep(delay);
+            }
+            let res = updater::fetch_latest();
+            let _ = proxy.send_event(UserEvent::UpdateChecked(manual, res));
+        });
+    }
+
+    fn start_update_install(&mut self) {
+        if self.update.state == "downloading" {
+            return;
+        }
+        let Some(info) = self.update.release.clone() else {
+            return;
+        };
+        if self.update.is_installed && info.setup_url.is_some() {
+            self.update.state = "downloading".into();
+            self.update.error.clear();
+            self.ui_dirty = true;
+            self.broadcast_settings();
+            let proxy = self.proxy.clone();
+            std::thread::spawn(move || {
+                let res = updater::download_installer(&info);
+                let _ = proxy.send_event(UserEvent::UpdateDownloaded(res));
+            });
+        } else {
+            self.open_tab(&info.html_url, None, true);
+            self.update.banner_hidden = true;
+            self.relayout();
+        }
+    }
+
+    fn open_update_notes(&mut self) {
+        if let Some(info) = self.update.release.clone() {
+            self.open_tab(&info.html_url, None, true);
+        }
+    }
+
+    fn dismiss_update(&mut self, skip_version: bool) {
+        if skip_version {
+            if let Some(info) = &self.update.release {
+                self.cfg.dismissed_update_version = info.version.clone();
+                self.config_dirty = true;
+                if !self.private {
+                    self.cfg.save(&self.profile);
+                    self.config_dirty = false;
+                }
+            }
+        }
+        self.update.banner_hidden = true;
+        self.relayout();
+        self.broadcast_settings();
+    }
+
     fn layout(&self) -> Layout {
         let (w, h) = self.logical_size();
         let t = &self.cfg.theme;
         if self.fullscreen_tab.is_some() {
             let full = R { x: 0.0, y: 0.0, w, h };
-            return Layout { sidebar: R::default(), area: full, frames: vec![full], splitters: vec![], strip: None, bm_bar: None, devtools: None };
+            return Layout { sidebar: R::default(), area: full, frames: vec![full], splitters: vec![], strip: None, update_bar: None, bm_bar: None, devtools: None };
         }
         let g = t.gap.max(0.0);
         // Hors plein écran, on garde une marge pour attraper les bords et redimensionner la fenêtre.
@@ -754,6 +846,12 @@ impl App {
 
     /// Découpe la zone de contenu en barre de favoris, panneau DevTools et panneaux de navigation.
     fn layout_panes(&self, sidebar: R, mut area: R, strip: Option<R>, g: f64) -> Layout {
+        let mut update_bar = None;
+        if self.show_update_bar() {
+            update_bar = Some(R { x: area.x, y: area.y, w: area.w, h: UPDATE_BAR_H });
+            area.y += UPDATE_BAR_H + g;
+            area.h = (area.h - UPDATE_BAR_H - g).max(50.0);
+        }
         let mut bm_bar = None;
         if self.cfg.show_bookmarks_bar && self.fullscreen_tab.is_none() {
             bm_bar = Some(R { x: area.x, y: area.y, w: area.w, h: BM_BAR_H });
@@ -844,7 +942,7 @@ impl App {
             }
         }
         splitters.extend(extra_splitters);
-        Layout { sidebar, area, frames, splitters, strip, bm_bar, devtools }
+        Layout { sidebar, area, frames, splitters, strip, update_bar, bm_bar, devtools }
     }
 
     fn toolbar_h(&self) -> f64 {
@@ -2230,6 +2328,8 @@ impl App {
                 "icon": pinfo.icon,
             },
             "bm_bar": lay.bm_bar.map(|r| r.json()),
+            "update_bar": lay.update_bar.map(|r| r.json()),
+            "update": self.update,
             "bookmarks_bar": bm_bar_items,
             "devtools": dt_info,
             "sidebar": {
@@ -2370,6 +2470,7 @@ impl App {
             "chromium": self.chromium,
             "theme": self.theme_vars(),
             "version": env!("CARGO_PKG_VERSION"),
+            "update": self.update,
         });
         let _ = live.wv.evaluate_script(&format!("window.ferrumSettings && ferrumSettings.load({payload})"));
     }
@@ -2662,6 +2763,66 @@ impl App {
             },
             UserEvent::PopupSize(w, h) => self.resize_popup(w, h),
             UserEvent::DevToolsReady(tab_id, tid) => self.attach_devtools(tab_id, tid),
+            UserEvent::UpdateChecked(manual, res) => {
+                match res {
+                    Ok(Some(info)) => {
+                        let hide = !manual && self.cfg.dismissed_update_version == info.version;
+                        self.update.state = "available".into();
+                        self.update.release = Some(info.clone());
+                        self.update.error.clear();
+                        self.update.banner_hidden = hide;
+                        if !hide {
+                            self.relayout();
+                        }
+                        if manual {
+                            self.toast(self.i18n.tf("toast.update_available", &[("version", &info.version)]));
+                        }
+                    }
+                    Ok(None) => {
+                        self.update.state = "up_to_date".into();
+                        self.update.release = None;
+                        self.update.error.clear();
+                        self.update.banner_hidden = true;
+                        self.relayout();
+                        if manual {
+                            self.toast(self.i18n.t("toast.update_up_to_date").to_string());
+                        }
+                    }
+                    Err(e) => {
+                        if manual {
+                            self.update.state = "error".into();
+                            self.update.error = e.clone();
+                            self.toast(self.i18n.tf("toast.update_error", &[("err", &e)]));
+                        } else if self.update.state != "available" {
+                            self.update.state = "idle".into();
+                        }
+                    }
+                }
+                self.ui_dirty = true;
+                self.broadcast_settings();
+            }
+            UserEvent::UpdateDownloaded(res) => match res {
+                Ok(path) => match updater::launch_installer(&path) {
+                    Ok(()) => {
+                        self.save_all();
+                        self.quit = true;
+                    }
+                    Err(e) => {
+                        self.update.state = "available".into();
+                        self.update.error = e.clone();
+                        self.toast(self.i18n.tf("toast.update_download_err", &[("err", &e)]));
+                        self.ui_dirty = true;
+                        self.broadcast_settings();
+                    }
+                },
+                Err(e) => {
+                    self.update.state = "available".into();
+                    self.update.error = e.clone();
+                    self.toast(self.i18n.tf("toast.update_download_err", &[("err", &e)]));
+                    self.ui_dirty = true;
+                    self.broadcast_settings();
+                }
+            },
             UserEvent::Tick => self.tick(),
         }
     }
@@ -3202,6 +3363,22 @@ impl App {
                     self.open_internal("ferrum://settings#extensions");
                 }
             }
+            "update_install" => {
+                self.start_update_install();
+                return;
+            }
+            "update_notes" => {
+                self.open_update_notes();
+                return;
+            }
+            "update_later" => {
+                self.dismiss_update(false);
+                return;
+            }
+            "update_skip" => {
+                self.dismiss_update(true);
+                return;
+            }
             _ => {}
         }
         self.ui_dirty = true;
@@ -3504,6 +3681,9 @@ impl App {
                 self.spawn_instance(&self.profile_id.clone(), self.private);
                 self.quit = true;
             }
+            "update_check" => self.check_for_updates(true),
+            "update_install" => self.start_update_install(),
+            "update_notes" => self.open_update_notes(),
             "profile_create" => {
                 let name = v["name"].as_str().unwrap_or("Nouveau profil");
                 let color = v["color"].as_str().unwrap_or("#7ea6e0");

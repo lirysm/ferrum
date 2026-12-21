@@ -502,5 +502,30 @@
   "settings.confirm_clear_data": "Effacer cookies, cache et données de tous les sites ?",
   "settings.confirm_reset": "Réinitialiser tous les paramètres ?",
 
+  "update.available": "Ferrum {version} est disponible.",
+  "update.downloading": "Téléchargement de Ferrum {version}…",
+  "update.install": "Mettre à jour",
+  "update.download": "Télécharger",
+  "update.notes": "Notes de version",
+  "update.later": "Plus tard",
+  "update.skip": "Ignorer cette version",
+
+  "settings.upd_title": "Mises à jour",
+  "settings.upd_auto": "Vérifier automatiquement les mises à jour",
+  "settings.upd_auto_desc": "Recherche une nouvelle version sur GitHub Releases au démarrage de Ferrum.",
+  "settings.upd_current": "Version installée : {version}",
+  "settings.upd_idle": "Aucune vérification effectuée pour l'instant.",
+  "settings.upd_checking": "Vérification en cours…",
+  "settings.upd_up_to_date": "Vous utilisez la dernière version.",
+  "settings.upd_available": "Ferrum {version} est disponible.",
+  "settings.upd_error": "Impossible de vérifier : {err}",
+  "settings.upd_check_now": "Vérifier maintenant",
+  "settings.upd_install_now": "Télécharger et installer",
+
+  "toast.update_available": "Ferrum {version} est disponible",
+  "toast.update_up_to_date": "Ferrum est à jour",
+  "toast.update_error": "Échec de vérification des mises à jour : {err}",
+  "toast.update_download_err": "Échec de la mise à jour : {err}",
+
   "err.startup": "Ferrum n'a pas pu démarrer.\n\n{err}\n\nFerrum a besoin du runtime Microsoft Edge WebView2 (présent par défaut sur Windows 11) :\nhttps://developer.microsoft.com/microsoft-edge/webview2/"
 }

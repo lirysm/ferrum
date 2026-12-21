@@ -312,6 +312,29 @@ body.private .pbadge .pdot { background: #a78bfa !important; }
 #sidebar.icons .pbadge { padding: 0; width: 32px; height: 32px; justify-content: center; }
 #sidebar.icons .pbadge .plab { display: none; }
 
+/* Bandeau de mise à jour */
+#updatebar {
+  position: absolute; display: none; align-items: center; gap: 8px; padding: 0 8px 0 12px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border: var(--pane-border) solid color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-radius: var(--radius); overflow: hidden; z-index: 2; font-size: 12.5px; color: var(--text);
+  animation: updateBarIn 180ms var(--ease-out);
+}
+#updatebar.show { display: flex; }
+@keyframes updateBarIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+#updatebar .icon { width: 15px; height: 15px; color: var(--accent); flex: none; }
+.ub-msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ub-btn {
+  height: 24px; padding: 0 10px; border-radius: calc(var(--radius) - 2px); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font-size: 12px; flex: none; white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.ub-btn:hover { background: var(--hover); }
+.ub-btn.primary { background: var(--accent); border-color: transparent; color: var(--bg); font-weight: 600; }
+.ub-btn.primary:hover { filter: brightness(1.08); }
+.ub-btn:disabled { opacity: .6; }
+#updatebar .ib { width: 24px; height: 24px; flex: none; }
+
 /* Barre de favoris */
 #bmbar {
   position: absolute; display: none; align-items: center; gap: 2px; padding: 0 6px;
@@ -359,6 +382,7 @@ body.private .pbadge .pdot { background: #a78bfa !important; }
 <div id="resizer"></div>
 <div id="edgepeek"></div>
 <div id="strip" data-drag></div>
+<div id="updatebar"></div>
 <div id="bmbar"></div>
 <div id="panes"></div>
 <div id="toast"></div>
@@ -435,9 +459,29 @@ function applyTheme() {
 function draw() {
   pendingRender = false;
   drawSidebar();
+  drawUpdateBar();
   drawBmBar();
   drawPanes();
   drawToast();
+}
+
+function drawUpdateBar() {
+  const bar = $('#updatebar');
+  const r = S.update_bar;
+  const u = S.update;
+  if (!r || !u || !u.release || S.fullscreen) { bar.classList.remove('show'); return; }
+  bar.classList.add('show');
+  Object.assign(bar.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  const ver = u.release.version;
+  const downloading = u.state === 'downloading';
+  const canAuto = !!u.is_installed && !!u.release.setup_url;
+  const msg = downloading ? t('update.downloading', { version: ver }) : t('update.available', { version: ver });
+  const cta = canAuto ? t('update.install') : t('update.download');
+  setHTML(bar, `${icon('download')}<span class="ub-msg">${esc(msg)}</span>`
+    + `<button class="ub-btn primary" data-upd="install" ${downloading ? 'disabled' : ''}>${esc(cta)}</button>`
+    + `<button class="ub-btn" data-upd="notes">${esc(t('update.notes'))}</button>`
+    + `<button class="ub-btn" data-upd="later">${esc(t('update.later'))}</button>`
+    + `<button class="ib" data-upd="skip" title="${esc(t('update.skip'))}">${icon('x')}</button>`);
 }
 
 function drawBmBar() {
@@ -851,6 +895,7 @@ document.addEventListener('click', (e) => {
   if ((el = t.closest('[data-editurl]'))) return send('edit_url', { index: Number(el.dataset.editurl) });
   if ((el = t.closest('[data-closepane]'))) return send('close_pane', { index: Number(el.dataset.closepane) });
   if ((el = t.closest('[data-store]'))) return send('install_store', { store_id: el.dataset.store });
+  if ((el = t.closest('[data-upd]'))) return send('update_' + el.dataset.upd);
   if (t.closest('#newtab')) return send('new_tab');
   if ((el = t.closest('.frame'))) return send('focus_pane', { index: Number(el.dataset.pane) });
 });

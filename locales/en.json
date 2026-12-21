@@ -502,5 +502,30 @@
   "settings.confirm_clear_data": "Clear cookies, cache and data for all websites?",
   "settings.confirm_reset": "Reset all settings to defaults?",
 
+  "update.available": "Ferrum {version} is available.",
+  "update.downloading": "Downloading Ferrum {version}…",
+  "update.install": "Update now",
+  "update.download": "Download",
+  "update.notes": "Release notes",
+  "update.later": "Later",
+  "update.skip": "Skip this version",
+
+  "settings.upd_title": "Updates",
+  "settings.upd_auto": "Automatically check for updates",
+  "settings.upd_auto_desc": "Checks GitHub Releases for a newer version when Ferrum starts.",
+  "settings.upd_current": "Current version: {version}",
+  "settings.upd_idle": "Not checked yet.",
+  "settings.upd_checking": "Checking for updates…",
+  "settings.upd_up_to_date": "You are up to date.",
+  "settings.upd_available": "Ferrum {version} is available.",
+  "settings.upd_error": "Could not check for updates: {err}",
+  "settings.upd_check_now": "Check now",
+  "settings.upd_install_now": "Download and install",
+
+  "toast.update_available": "Ferrum {version} is available",
+  "toast.update_up_to_date": "Ferrum is up to date",
+  "toast.update_error": "Update check failed: {err}",
+  "toast.update_download_err": "Update failed: {err}",
+
   "err.startup": "Ferrum could not start.\n\n{err}\n\nFerrum requires the Microsoft Edge WebView2 Runtime (installed by default on Windows 11):\nhttps://developer.microsoft.com/microsoft-edge/webview2/"
 }

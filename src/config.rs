@@ -192,6 +192,10 @@ pub struct Config {
     pub force_dark_pages: bool,
     /// "auto" | "low_power" | "high_performance"
     pub gpu_preference: String,
+    /// Vérifier automatiquement les mises à jour au démarrage
+    pub check_updates: bool,
+    /// Version ignorée par l'utilisateur pour ne plus afficher le bandeau
+    pub dismissed_update_version: String,
     /// Afficher la barre de favoris
     pub show_bookmarks_bar: bool,
     /// Position des DevTools intégrés : "bottom" | "right"
@@ -232,6 +236,8 @@ impl Default for Config {
             smooth_scrolling: true,
             force_dark_pages: false,
             gpu_preference: "auto".into(),
+            check_updates: true,
+            dismissed_update_version: String::new(),
             show_bookmarks_bar: false,
             devtools_dock: "bottom".into(),
             devtools_size: 0.38,
