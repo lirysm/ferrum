@@ -220,6 +220,12 @@ body.resizing #sidebar, body.resizing .frame { transition: none !important; }
 .frame.stitched .url { color: var(--sb-text-muted, var(--text-muted)); }
 .frame.stitched .url:hover { background: var(--sb-hover, var(--hover)); }
 .frame.stitched .url .host { color: var(--sb-text, var(--text)); }
+.frame.stitched .ib:disabled { opacity: .42; }
+.sb-on-dark .icon, .sb-on-dark .title, .sb-on-dark .fname, .sb-on-dark .url, .sb-on-dark .homebar { filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
+.sb-on-light .icon, .sb-on-light .title, .sb-on-light .fname, .sb-on-light .url, .sb-on-light .homebar { filter: drop-shadow(0 1px 2px rgba(255,255,255,.7)); }
+.media-scrim.sb-on-dark { background: rgba(14, 16, 20, 0.50) !important; backdrop-filter: blur(12px) saturate(1.15); border-radius: var(--radius); }
+.media-scrim.sb-on-light { background: rgba(255, 255, 255, 0.58) !important; backdrop-filter: blur(12px) saturate(1.15); border-radius: var(--radius); }
+.frame.stitched .toolbar.media-scrim { border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
 .toolbar { height: var(--tb-h); display: flex; align-items: center; gap: 1px; padding: 0 0 0 4px; }
 .frame:not(.focused) .toolbar { color: var(--text-muted); }
 .url {
@@ -296,7 +302,7 @@ body.maximized .edge { display: none; }
 .fb:hover { background: var(--sb-hover, var(--hover)); color: var(--sb-text, var(--text)); }
 .fb:active { background: var(--sb-press, var(--press)); }
 .fb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.fb[aria-pressed=true] { color: var(--text); }
+.fb[aria-pressed=true] { color: var(--sb-text, var(--text)); }
 .fb .num { padding-right: 4px; }
 .fb:has(.num) { padding: 0 4px; }
 #sidebar.icons #footer .fb { width: 34px; height: 34px; }
@@ -502,35 +508,99 @@ function applyTheme() {
   const bg = $('#bg');
   const dim = $('#bgdim');
   if (window.FerrumBg) {
-    FerrumBg.applyGeometry(wrap, null, ubg.blur || 0);
-    FerrumBg.applyMedia({ bgEl: bg, vidEl: vid, dimEl: dim, value: ubg.value, dim: ubg.dim || 0, blur: ubg.blur || 0, syncClock: true });
-    if (ubg.value && S.sidebar.style !== 'card') {
-      const sr = S.sidebar.rect || { x: 0, y: 0, w: 248, h: window.innerHeight };
-      const region = IS_OVERLAY
-        ? { x: S.sidebar.position === 'right' ? Math.max(0, window.innerWidth - sr.w) : 0, y: 0, w: sr.w, h: window.innerHeight, winW: window.innerWidth, winH: window.innerHeight }
-        : { x: sr.x, y: sr.y, w: Math.max(1, sr.w), h: Math.max(1, sr.h), winW: window.innerWidth, winH: window.innerHeight };
-      FerrumBg.sampleLuminance({
-        value: ubg.value,
-        vidEl: vid,
-        dim: ubg.dim || 0,
-        region,
-        onResult: ({ isLight }) => FerrumBg.applyAdaptiveVars(document.documentElement, isLight),
-      });
+    const winW = (S.window && S.window.w) || window.innerWidth;
+    const winH = (S.window && S.window.h) || window.innerHeight;
+    if (IS_OVERLAY && ubg.linked) {
+      const sr = S.sidebar.rect || { w: window.innerWidth };
+      const xOff = S.sidebar.position === 'right' ? Math.max(0, winW - sr.w) : 0;
+      FerrumBg.applyGeometry(wrap, { stitched: true, x: xOff, y: 0, win_w: winW, win_h: winH }, ubg.blur || 0);
     } else {
-      document.documentElement.classList.remove('sb-on-light', 'sb-on-dark');
+      FerrumBg.applyGeometry(wrap, null, ubg.blur || 0);
     }
+    FerrumBg.applyMedia({ bgEl: bg, vidEl: vid, dimEl: dim, value: ubg.value, dim: ubg.dim || 0, blur: ubg.blur || 0, syncClock: true });
+  }
+}
+
+function adaptMediaContrast() {
+  if (!S || !window.FerrumBg) return;
+  const ubg = S.ui_bg || { value: '', dim: 0, blur: 0, linked: false };
+  const sbZones = ['#top', '#essentials', '#newtab', '#tree', '#footer'].map((sel) => $(sel)).filter(Boolean);
+  const stripEl = $('#strip');
+  const stitchedTbs = [...document.querySelectorAll('.frame.stitched .toolbar')];
+  const vid = $('#bgvid');
+  const winW = (S.window && S.window.w) || window.innerWidth;
+  const winH = (S.window && S.window.h) || window.innerHeight;
+  const xOff = (IS_OVERLAY && S.sidebar.position === 'right') ? Math.max(0, winW - ((S.sidebar.rect && S.sidebar.rect.w) || window.innerWidth)) : 0;
+
+  if (!ubg.value) {
+    [...sbZones, stripEl, ...stitchedTbs].forEach((el) => FerrumBg.clearAdaptiveVars(el));
+    return;
+  }
+
+  const sampleZone = (el, customRect = null) => {
+    if (!el) return;
+    const rc = customRect || el.getBoundingClientRect();
+    if (!rc || rc.width < 2 || rc.height < 2) {
+      FerrumBg.clearAdaptiveVars(el);
+      return;
+    }
+    FerrumBg.sampleLuminance({
+      value: ubg.value,
+      vidEl: vid,
+      dim: ubg.dim || 0,
+      region: { x: rc.left + xOff, y: rc.top, w: rc.width, h: rc.height, winW, winH },
+      onResult: ({ isLight, needsScrim }) => FerrumBg.applyAdaptiveVars(el, isLight, { needsScrim }),
+    });
+  };
+
+  if (S.sidebar.style === 'card') {
+    sbZones.forEach((el) => FerrumBg.clearAdaptiveVars(el));
+  } else {
+    for (const el of sbZones) {
+      if (el.id === 'tree') {
+        // Mesure uniquement les éléments réellement présents dans #tree (jamais l'espace vide en dessous).
+        const kids = [...el.querySelectorAll(':scope > :not(#treeend)')];
+        let l = Infinity, t0 = Infinity, r0 = -Infinity, b0 = -Infinity;
+        for (const k of kids) {
+          const kr = k.getBoundingClientRect();
+          if (kr.width < 1 || kr.height < 1) continue;
+          l = Math.min(l, kr.left); t0 = Math.min(t0, kr.top);
+          r0 = Math.max(r0, kr.right); b0 = Math.max(b0, kr.bottom);
+        }
+        if (isFinite(l) && r0 > l && b0 > t0) {
+          sampleZone(el, { left: l, top: t0, width: r0 - l, height: b0 - t0 });
+        } else {
+          FerrumBg.clearAdaptiveVars(el);
+        }
+      } else {
+        sampleZone(el);
+      }
+    }
+  }
+  if (!IS_OVERLAY) {
+    if (stripEl && stripEl.classList.contains('show')) sampleZone(stripEl);
+    else FerrumBg.clearAdaptiveVars(stripEl);
+    stitchedTbs.forEach((tb) => sampleZone(tb));
   }
 }
 
 function draw() {
   pendingRender = false;
   drawSidebar();
-  if (IS_OVERLAY) return;
-  drawUpdateBar();
-  drawBmBar();
-  drawPanes();
-  drawToast();
+  if (!IS_OVERLAY) {
+    drawUpdateBar();
+    drawBmBar();
+    drawPanes();
+    drawToast();
+  }
+  adaptMediaContrast();
 }
+
+$('#bgvid').addEventListener('loadeddata', () => adaptMediaContrast());
+setInterval(() => {
+  const v = $('#bgvid');
+  if (v && v.style.display === 'block' && !v.paused) adaptMediaContrast();
+}, 1500);
 
 function drawUpdateBar() {
   const bar = $('#updatebar');

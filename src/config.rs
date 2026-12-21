@@ -439,40 +439,44 @@ pub fn adaptive_sidebar_vars(theme: &Theme) -> [(&'static str, String); 6] {
     let text = parse_hex_rgb(&theme.text).unwrap_or((228, 228, 228));
     let muted = parse_hex_rgb(&theme.text_muted).unwrap_or((138, 138, 138));
     let bg_lum = relative_luminance(bg.0, bg.1, bg.2);
-    let is_light = bg_lum > 0.35;
+    let contrast_dark = contrast_ratio((0x11, 0x13, 0x18), bg);
+    let contrast_light = contrast_ratio((0xf5, 0xf7, 0xfa), bg);
+    let is_light = contrast_dark > contrast_light;
 
-    let (sb_text, sb_muted) = if contrast_ratio(text, bg) < 4.5 {
+    let sb_text = if contrast_ratio(text, bg) < 4.5 {
+        if is_light { "#111318".to_string() } else { "#f5f7fa".to_string() }
+    } else {
+        theme.text.clone()
+    };
+    let sb_muted = if contrast_ratio(muted, bg) < 4.5 {
         if is_light {
-            ("#16181c".to_string(), "#4b5260".to_string())
+            if bg_lum >= 0.35 { "#232832".to_string() } else { "#111318".to_string() }
+        } else if bg_lum <= 0.10 {
+            "#d8dee9".to_string()
         } else {
-            ("#f0f2f5".to_string(), "#b4bcc8".to_string())
+            "#eef2f7".to_string()
         }
     } else {
-        let m = if contrast_ratio(muted, bg) < 3.0 {
-            if is_light { "#4b5260".to_string() } else { "#b4bcc8".to_string() }
-        } else {
-            theme.text_muted.clone()
-        };
-        (theme.text.clone(), m)
+        theme.text_muted.clone()
     };
 
     if is_light {
         [
             ("--sb-text", sb_text),
             ("--sb-text-muted", sb_muted),
-            ("--sb-hover", "rgba(0,0,0,0.07)".into()),
-            ("--sb-press", "rgba(0,0,0,0.12)".into()),
-            ("--sb-border", "rgba(0,0,0,0.14)".into()),
-            ("--sb-active-bg", "rgba(0,0,0,0.10)".into()),
+            ("--sb-hover", "rgba(0,0,0,0.09)".into()),
+            ("--sb-press", "rgba(0,0,0,0.16)".into()),
+            ("--sb-border", "rgba(0,0,0,0.18)".into()),
+            ("--sb-active-bg", "rgba(0,0,0,0.13)".into()),
         ]
     } else {
         [
             ("--sb-text", sb_text),
             ("--sb-text-muted", sb_muted),
-            ("--sb-hover", "rgba(255,255,255,0.07)".into()),
-            ("--sb-press", "rgba(255,255,255,0.12)".into()),
-            ("--sb-border", "rgba(255,255,255,0.12)".into()),
-            ("--sb-active-bg", "rgba(255,255,255,0.11)".into()),
+            ("--sb-hover", "rgba(255,255,255,0.10)".into()),
+            ("--sb-press", "rgba(255,255,255,0.16)".into()),
+            ("--sb-border", "rgba(255,255,255,0.16)".into()),
+            ("--sb-active-bg", "rgba(255,255,255,0.14)".into()),
         ]
     }
 }
@@ -485,16 +489,29 @@ mod tests {
     fn adaptive_sidebar_contrast_light_bg_fixes_light_text() {
         let t = Theme { bg: "#f5f5f0".into(), text: "#e4e4e4".into(), text_muted: "#d8d8d8".into(), ..Theme::default() };
         let vars = adaptive_sidebar_vars(&t);
-        assert_eq!(vars[0], ("--sb-text", "#16181c".into()));
-        assert_eq!(vars[1], ("--sb-text-muted", "#4b5260".into()));
+        assert_eq!(vars[0], ("--sb-text", "#111318".into()));
+        assert_eq!(vars[1], ("--sb-text-muted", "#232832".into()));
+    }
+
+    #[test]
+    fn adaptive_sidebar_contrast_mid_and_pastel_bg() {
+        for hex in ["#8fb8de", "#999999"] {
+            let t = Theme { bg: hex.into(), text: "#e4e4e4".into(), text_muted: "#bbbbbb".into(), ..Theme::default() };
+            let bg = parse_hex_rgb(hex).unwrap();
+            let vars = adaptive_sidebar_vars(&t);
+            let txt = parse_hex_rgb(&vars[0].1).unwrap();
+            let mut_c = parse_hex_rgb(&vars[1].1).unwrap();
+            assert!(contrast_ratio(txt, bg) >= 4.5, "text contrast too low on {hex}: {}", vars[0].1);
+            assert!(contrast_ratio(mut_c, bg) >= 4.5, "muted contrast too low on {hex}: {}", vars[1].1);
+        }
     }
 
     #[test]
     fn adaptive_sidebar_contrast_dark_bg_fixes_dark_text() {
         let t = Theme { bg: "#141414".into(), text: "#222222".into(), text_muted: "#262626".into(), ..Theme::default() };
         let vars = adaptive_sidebar_vars(&t);
-        assert_eq!(vars[0], ("--sb-text", "#f0f2f5".into()));
-        assert_eq!(vars[1], ("--sb-text-muted", "#b4bcc8".into()));
+        assert_eq!(vars[0], ("--sb-text", "#f5f7fa".into()));
+        assert_eq!(vars[1], ("--sb-text-muted", "#d8dee9".into()));
     }
 
     #[test]

@@ -2622,6 +2622,8 @@ impl App {
             "home": self.session.panes.is_empty() && self.fullscreen_tab.is_none(),
             "home_frame": lay.frames.first().copied().unwrap_or(lay.area).json(),
             "window": {
+                "w": self.logical_size().0,
+                "h": self.logical_size().1,
                 "maximized": self.maximized(),
                 "strip": lay.strip.map(|r| r.json()),
                 "area": lay.area.json(),
