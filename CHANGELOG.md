@@ -5,6 +5,15 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [0.3.1] — 2026-12-21
+
+### Corrigé
+- **Popup de recherche (`Ctrl+T`) en fenêtre unique** : suppression de la fenêtre OS séparée (`palette_win`) qui apparaissait comme une seconde fenêtre dans Windows (Alt+Tab, gestionnaires de tuiles, capture d'écran). La popup est de nouveau une WebView enfant unique dans Ferrum tout en conservant sa **transparence avec ou sans flou** grâce à un instantané d'arrière-plan en mémoire (`BitBlt` → BMP 24 bits servi sur `/palette-bg`, libéré dès la fermeture de la popup).
+- **Basculement clair/sombre synchronisé** : `shell.html`, `newtab.html` et `settings.html` échantillonnent désormais tous la même image complète (`region: null, blur: 0`) afin que la barre d'onglets, la barre d'URL haute, l'accueil et les paramètres changent de thème **strictement au même pourcentage d'assombrissement**.
+- **Lisibilité des icônes sur fonds moyennement assombris (30–45 %)** : couleurs adaptatives plus franches (`#ffffff` / `#eef2f8` sur fond sombre, `#0b0d12` / `#181c24` sur fond clair), halo de contraste renforcé (et accentué automatiquement en mode `.media-scrim`), traits SVG légèrement épaissis, et correction des dernières règles CSS qui utilisaient encore `--text-muted` (`.shield.off`, `#strip .title`, `.frame.stitched:not(.focused) .toolbar`, `.ib:disabled`).
+
+---
+
 ## [0.3.0] — 2026-12-21
 
 ### Ajouté
