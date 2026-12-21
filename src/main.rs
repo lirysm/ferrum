@@ -31,7 +31,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use tao::dpi::{LogicalPosition, LogicalSize};
+use tao::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
@@ -499,6 +499,7 @@ struct App {
     history: History,
     bookmarks: Bookmarks,
     window: Window,
+    palette_win: Window,
     proxy: EventLoopProxy<UserEvent>,
     ctx: WebContext,
     env: ICoreWebView2Environment,
@@ -621,7 +622,7 @@ fn parse_hex_color(s: &str) -> (u8, u8, u8, u8) {
 }
 
 impl App {
-    fn new(window: Window, proxy: EventLoopProxy<UserEvent>, opts: LaunchOpts) -> anyhow::Result<Self> {
+    fn new(window: Window, palette_win: Window, proxy: EventLoopProxy<UserEvent>, opts: LaunchOpts) -> anyhow::Result<Self> {
         cleanup_stale_private_dirs();
         let profile = opts.profile_dir.clone();
         let private = opts.private;
@@ -710,6 +711,7 @@ impl App {
             history,
             bookmarks,
             window,
+            palette_win,
             proxy,
             ctx,
             env,
@@ -1148,9 +1150,6 @@ impl App {
                 if let Some(p) = &self.popup {
                     wv::raise(p);
                 }
-                if let (Some(p), true) = (&self.palette, self.palette_open) {
-                    wv::raise(p);
-                }
             }
             Err(e) => eprintln!("webview: {e}"),
         }
@@ -1303,9 +1302,6 @@ impl App {
         wv::set_rounded_corners(ov, r_px, true);
         let _ = ov.set_visible(true);
         wv::raise(ov);
-        if let (Some(pal), true) = (&self.palette, self.palette_open) {
-            wv::raise(pal);
-        }
         if let Some(pop) = &self.popup {
             wv::raise(pop);
         }
@@ -1903,13 +1899,30 @@ impl App {
     }
 
     fn position_palette(&self) {
-        if let Some(p) = &self.palette {
-            let r = self.palette_rect();
-            let _ = p.set_bounds(Rect { position: LogicalPosition::new(r.x, r.y).into(), size: LogicalSize::new(r.w, r.h).into() });
-            let rad = if self.overlay_rect.is_none() { self.cfg.palette.radius } else { self.cfg.theme.radius };
-            let r_px = (rad.max(0.0) * self.window.scale_factor()).round() as i32;
-            wv::set_rounded_corners(p, r_px, true);
+        if !self.palette_open || self.window.is_minimized() {
+            return;
         }
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+        let r = self.palette_rect();
+        let origin = self.window.inner_position().unwrap_or(PhysicalPosition::new(0, 0));
+        let scale = self.window.scale_factor();
+        let px = origin.x + (r.x * scale).round() as i32;
+        let py = origin.y + (r.y * scale).round() as i32;
+        let pw = (r.w * scale).round().max(1.0) as i32;
+        let ph = (r.h * scale).round().max(1.0) as i32;
+        let pal_hwnd = HWND(self.palette_win.hwnd() as _);
+        unsafe {
+            let _ = SetWindowPos(pal_hwnd, None, px, py, pw, ph, SWP_NOACTIVATE | SWP_NOZORDER);
+        }
+        if let Some(p) = &self.palette {
+            let _ = p.set_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(r.w, r.h).into() });
+        }
+        let is_search = self.overlay_rect.is_none();
+        let use_blur = is_search && self.cfg.palette.transparent && self.cfg.palette.blur;
+        let rad = if is_search { self.cfg.palette.radius } else { self.cfg.theme.radius };
+        let r_px = (rad.max(0.0) * scale).round() as i32;
+        wv::set_window_backdrop(pal_hwnd, use_blur, self.cfg.theme.mode != "light", r_px);
     }
 
     fn open_palette(&mut self, mode: &str) {
@@ -1930,9 +1943,9 @@ impl App {
             let prof_serve = self.profile.clone();
             let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
                 .with_url("ferrum://localhost/palette")
-                .with_bounds(Rect { position: LogicalPosition::new(r.x, r.y).into(), size: LogicalSize::new(r.w, r.h).into() })
+                .with_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(r.w, r.h).into() })
                 .with_visible(false)
-                .with_transparent(false)
+                .with_transparent(true)
                 .with_custom_protocol("ferrum".into(), move |wid, req| serve(&prof_serve, wid, req))
                 .with_ipc_handler(move |req| {
                     let _ = p.send_event(UserEvent::PaletteIpc(req.into_body()));
@@ -1941,8 +1954,7 @@ impl App {
                 .with_browser_extensions_enabled(true)
                 .with_default_context_menus(false)
                 .with_hotkeys_zoom(false)
-                .with_background_color(parse_hex_color(&self.cfg.theme.surface))
-                .build_as_child(&self.window);
+                .build(&self.palette_win);
             match built {
                 Ok(v) => {
                     wv::install_accelerators(&v, self.keymap.clone(), self.proxy.clone());
@@ -2002,7 +2014,11 @@ impl App {
         self.palette_payload = Some(payload);
         self.position_palette();
         let _ = p.set_visible(true);
-        wv::raise(p);
+        self.palette_win.set_visible(true);
+        if self.overlay_rect.is_none() && self.cfg.palette.transparent && self.cfg.palette.blur {
+            wv::strip_sysmenu(windows::Win32::Foundation::HWND(self.palette_win.hwnd() as _));
+        }
+        self.palette_win.set_focus();
         let _ = p.focus();
     }
 
@@ -2150,11 +2166,13 @@ impl App {
         if let Some(p) = &self.palette {
             let _ = p.set_visible(false);
         }
+        self.palette_win.set_visible(false);
         if self.sidebar_peek && self.cfg.sidebar_hover_overlay && !self.is_cursor_over_sidebar_or_edge() {
             self.sidebar_peek = false;
             self.peek_last = Some(Instant::now());
         }
         if refocus {
+            self.window.set_focus();
             self.focus_active();
         }
     }
@@ -4748,7 +4766,24 @@ fn run() -> anyhow::Result<()> {
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &pref as *const _ as _, std::mem::size_of_val(&pref) as u32);
     }
 
-    let mut app = App::new(window, proxy.clone(), opts)?;
+    let palette_win = WindowBuilder::new()
+        .with_title("Ferrum Palette")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_resizable(false)
+        .with_minimizable(false)
+        .with_maximizable(false)
+        .with_closable(false)
+        .with_visible(false)
+        .with_skip_taskbar(true)
+        .with_undecorated_shadow(false)
+        .with_owner_window(window.hwnd())
+        .with_inner_size(LogicalSize::new(720.0, 480.0))
+        .build(&event_loop)?;
+
+    let main_win_id = window.id();
+    let pal_win_id = palette_win.id();
+    let mut app = App::new(window, palette_win, proxy.clone(), opts)?;
 
     // Horloge pour la mise en veille des onglets et les sauvegardes.
     let tick = proxy.clone();
@@ -4762,23 +4797,44 @@ fn run() -> anyhow::Result<()> {
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
-            Event::WindowEvent { event, .. } => match event {
-                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => app.relayout(),
-                WindowEvent::Moved(_) => {
-                    for l in app.views.values() {
-                        unsafe {
-                            let _ = l.wv.controller().NotifyParentWindowPositionChanged();
+            Event::WindowEvent { window_id, event, .. } => {
+                if window_id == pal_win_id {
+                    match event {
+                        WindowEvent::CloseRequested => app.close_palette(true),
+                        WindowEvent::Focused(false) => {
+                            if app.palette_open && app.palette_loaded && app.palette_opened_at.elapsed() > Duration::from_millis(350) {
+                                app.close_palette(false);
+                            }
                         }
+                        _ => {}
+                    }
+                } else if window_id == main_win_id {
+                    match event {
+                        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => app.relayout(),
+                        WindowEvent::Moved(_) => {
+                            for l in app.views.values() {
+                                unsafe {
+                                    let _ = l.wv.controller().NotifyParentWindowPositionChanged();
+                                }
+                            }
+                            if app.palette_open {
+                                app.position_palette();
+                            }
+                        }
+                        WindowEvent::CloseRequested => app.quit = true,
+                        // La fenêtre native ne traite pas le clavier : on redonne le focus à la page,
+                        // avec un léger délai pour ne pas voler un clic en cours dans une WebView.
+                        WindowEvent::Focused(true) => {
+                            if app.palette_open && app.palette_opened_at.elapsed() > Duration::from_millis(350) {
+                                app.close_palette(false);
+                            } else {
+                                app.refocus_at = Some(Instant::now() + Duration::from_millis(150));
+                            }
+                        }
+                        _ => {}
                     }
                 }
-                WindowEvent::CloseRequested => app.quit = true,
-                // La fenêtre native ne traite pas le clavier : on redonne le focus à la page,
-                // avec un léger délai pour ne pas voler un clic en cours dans une WebView.
-                WindowEvent::Focused(true) => {
-                    app.refocus_at = Some(Instant::now() + Duration::from_millis(150));
-                }
-                _ => {}
-            },
+            }
             Event::UserEvent(e) => app.handle(e),
             Event::MainEventsCleared => app.wake = app.flush(),
             _ => {}
@@ -4788,6 +4844,7 @@ fn run() -> anyhow::Result<()> {
             *control_flow = if at <= Instant::now() { ControlFlow::Poll } else { ControlFlow::WaitUntil(at) };
         }
         if app.quit {
+            app.palette_win.set_visible(false);
             if app.private {
                 for l in app.views.values() {
                     let _ = l.wv.clear_all_browsing_data();

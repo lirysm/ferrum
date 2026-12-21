@@ -122,97 +122,140 @@
     }
   }
 
+  function parseCssRgb(css) {
+    const s = String(css || '').trim();
+    let m = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+    if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+    m = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})\b/i);
+    if (m) {
+      let h = m[1];
+      if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    }
+    return [20, 20, 20];
+  }
+
   function srgbLum(r, g, b) {
     const lin = (c) => {
-      const s = c / 255;
+      const s = Math.max(0, Math.min(255, c)) / 255;
       return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
     };
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   }
 
-  function gradientStats(css) {
-    const lums = [];
+  function statsFromRgb(rgbBytes, dim = 0) {
+    if (!rgbBytes || rgbBytes.length < 3) return null;
+    const factor = 1 - Math.max(0, Math.min(0.95, Number(dim) || 0));
+    const n = Math.floor(rgbBytes.length / 3);
+    const lums = new Float32Array(n);
+    let sum = 0;
+    for (let i = 0, j = 0; j < n; i += 3, j++) {
+      // L'assombrissement CSS rgba(0,0,0,dim) compose en espace sRGB AVANT la linéarisation WCAG.
+      const l = srgbLum(rgbBytes[i] * factor, rgbBytes[i + 1] * factor, rgbBytes[i + 2] * factor);
+      lums[j] = l;
+      sum += l;
+    }
+    lums.sort();
+    const avg = sum / n;
+    const p10 = lums[Math.floor(n * 0.1)];
+    const p50 = lums[Math.floor(n * 0.5)];
+    const p90 = lums[Math.min(n - 1, Math.floor(n * 0.9))];
+    const eff = 0.6 * avg + 0.4 * p50;
+    const spread = p90 - p10;
+    const darkLum = srgbLum(0x11, 0x13, 0x18);
+    const lightLum = srgbLum(0xf5, 0xf7, 0xfa);
+    const cDark = (Math.max(eff, darkLum) + 0.05) / (Math.min(eff, darkLum) + 0.05);
+    const cLight = (Math.max(eff, lightLum) + 0.05) / (Math.min(eff, lightLum) + 0.05);
+    const isLight = cDark > cLight && eff > 0.19;
+    const needsScrim = spread > 0.22 || (eff > 0.13 && eff < 0.30);
+    return { isLight, luminance: eff, mean: avg, p10, p50, p90, spread, needsScrim };
+  }
+
+  function gradientRgb(css) {
+    const out = [];
     let m;
     const hexRe = /#([0-9a-f]{3}|[0-9a-f]{6})\b/gi;
     while ((m = hexRe.exec(css))) {
       const h = m[1];
       if (h.length === 3) {
-        lums.push(srgbLum(parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16)));
+        out.push(parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16));
       } else {
-        lums.push(srgbLum(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)));
+        out.push(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16));
       }
     }
     const rgbRe = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/gi;
     while ((m = rgbRe.exec(css))) {
-      lums.push(srgbLum(Number(m[1]), Number(m[2]), Number(m[3])));
+      out.push(Number(m[1]), Number(m[2]), Number(m[3]));
     }
-    if (!lums.length) return null;
-    lums.sort((a, b) => a - b);
-    const mean = lums.reduce((acc, v) => acc + v, 0) / lums.length;
-    const p10 = lums[Math.floor(lums.length * 0.1)];
-    const p90 = lums[Math.min(lums.length - 1, Math.floor(lums.length * 0.9))];
-    return { mean, p10, p90, spread: p90 - p10 };
+    return out.length ? new Uint8Array(out) : null;
   }
 
-  function sampleSource(src, sw, sh, region) {
+  function sampleSource(src, sw, sh, region, blur = 0) {
     const cw = 16, ch = 16;
     const c = document.createElement('canvas');
     c.width = cw;
     c.height = ch;
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
+    // Pré-remplit avec le vrai fond CSS afin que les PNG/WebP semi-transparents se mélangent fidèlement.
+    const bgCss = (typeof document !== 'undefined' && document.body && typeof getComputedStyle === 'function')
+      ? getComputedStyle(document.body).backgroundColor
+      : '#141414';
+    const [br, bg, bb] = parseCssRgb(bgCss);
+    ctx.fillStyle = `rgb(${br},${bg},${bb})`;
+    ctx.fillRect(0, 0, cw, ch);
+
     if (region && region.winW > 0 && region.winH > 0 && sw > 0 && sh > 0) {
       // Reproduction exacte de `background-size: cover; background-position: center` / `object-fit: cover`.
+      const b = Math.max(0, Number(blur) || 0);
+      const pad = b > 0 ? Math.min(b * 1.5, 48) : 0;
+      const rx0 = Math.max(0, region.x - pad);
+      const ry0 = Math.max(0, region.y - pad);
+      const rx1 = Math.min(region.winW, region.x + region.w + pad);
+      const ry1 = Math.min(region.winH, region.y + region.h + pad);
+      const rw0 = Math.max(1, rx1 - rx0);
+      const rh0 = Math.max(1, ry1 - ry0);
+
       const scale = Math.max(region.winW / sw, region.winH / sh);
       const rw = sw * scale;
       const rh = sh * scale;
       const ox = (region.winW - rw) / 2;
       const oy = (region.winH - rh) / 2;
-      const sx = Math.max(0, Math.min(sw - 1, (region.x - ox) / scale));
-      const sy = Math.max(0, Math.min(sh - 1, (region.y - oy) / scale));
-      const sww = Math.max(1, Math.min(sw - sx, region.w / scale));
-      const shh = Math.max(1, Math.min(sh - sy, region.h / scale));
+      const sx = Math.max(0, Math.min(sw - 1, (rx0 - ox) / scale));
+      const sy = Math.max(0, Math.min(sh - 1, (ry0 - oy) / scale));
+      const sww = Math.max(1, Math.min(sw - sx, rw0 / scale));
+      const shh = Math.max(1, Math.min(sh - sy, rh0 / scale));
       ctx.drawImage(src, sx, sy, sww, shh, 0, 0, cw, ch);
     } else {
       ctx.drawImage(src, 0, 0, cw, ch);
     }
     const data = ctx.getImageData(0, 0, cw, ch).data;
     const n = cw * ch;
-    const lums = new Float32Array(n);
-    let sum = 0;
-    for (let i = 0, j = 0; i < data.length; i += 4, j++) {
-      const l = srgbLum(data[i], data[i + 1], data[i + 2]);
-      lums[j] = l;
-      sum += l;
+    const rgb = new Uint8Array(n * 3);
+    for (let i = 0, j = 0; j < n; i += 4, j++) {
+      rgb[j * 3] = data[i];
+      rgb[j * 3 + 1] = data[i + 1];
+      rgb[j * 3 + 2] = data[i + 2];
     }
-    lums.sort();
-    const mean = sum / n;
-    const p10 = lums[Math.floor(n * 0.1)];
-    const p90 = lums[Math.min(n - 1, Math.floor(n * 0.9))];
-    return { mean, p10, p90, spread: p90 - p10 };
+    return rgb;
   }
 
-  function sampleLuminance({ value, vidEl, dim = 0, region = null, onResult }) {
+  function sampleLuminance({ value, vidEl, dim = 0, blur = 0, region = null, onResult }) {
     const raw = String(value || '').trim();
     if (!raw || typeof onResult !== 'function') return;
-    const factor = 1 - Math.max(0, Math.min(0.95, Number(dim) || 0));
-    const emit = (stats) => {
-      if (!stats || !isFinite(stats.mean)) return;
-      const mean = stats.mean * factor;
-      const spread = stats.spread * factor;
-      const isLight = mean > 0.22;
-      const needsScrim = spread > 0.22 || (mean > 0.14 && mean < 0.34);
-      onResult({ isLight, luminance: mean, spread, needsScrim });
+    const emit = (rgbBytes) => {
+      const stats = statsFromRgb(rgbBytes, dim);
+      if (stats && isFinite(stats.luminance)) onResult(stats);
     };
     if (isGradient(raw)) {
-      emit(gradientStats(raw));
+      emit(gradientRgb(raw));
       return;
     }
     if (isVideoUrl(raw) && vidEl) {
       const run = () => {
         try {
           if (vidEl.readyState >= 2 && vidEl.videoWidth > 0) {
-            emit(sampleSource(vidEl, vidEl.videoWidth, vidEl.videoHeight, region));
+            emit(sampleSource(vidEl, vidEl.videoWidth, vidEl.videoHeight, region, blur));
           }
         } catch {}
       };
@@ -223,7 +266,8 @@
     const url = normalizeUrl(raw);
     if (!url) return;
     const rkey = region ? `${Math.round(region.x)}:${Math.round(region.y)}:${Math.round(region.w)}:${Math.round(region.h)}:${Math.round(region.winW)}:${Math.round(region.winH)}` : 'full';
-    const key = `${url}|${rkey}`;
+    const bkey = `b${Math.round((Number(blur) || 0) / 4)}`;
+    const key = `${url}|${rkey}|${bkey}`;
     if (lumCache.has(key)) {
       emit(lumCache.get(key));
       return;
@@ -232,11 +276,11 @@
     if (!/^http:\/\/ferrum\.localhost\//i.test(url)) img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const stats = sampleSource(img, img.naturalWidth, img.naturalHeight, region);
-        if (stats != null) {
+        const rgb = sampleSource(img, img.naturalWidth, img.naturalHeight, region, blur);
+        if (rgb != null) {
           if (lumCache.size > 128) lumCache.clear();
-          lumCache.set(key, stats);
-          emit(stats);
+          lumCache.set(key, rgb);
+          emit(rgb);
         }
       } catch {}
     };
@@ -284,5 +328,6 @@
     sampleLuminance,
     applyAdaptiveVars,
     clearAdaptiveVars,
+    _statsFromRgb: statsFromRgb,
   };
 })();

@@ -9,321 +9,561 @@
 <script src="/i18n.js"></script>
 <script src="/bg.js"></script>
 <style>
-/* Le fond (image/GIF/vidéo) est une couche fixe unique : pas de jointure entre le menu et le contenu. */
-#bgwrap { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-#bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
-#bgvid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
-#dim { position: absolute; inset: 0; pointer-events: none; }
+/* Variables de surface calibrées pour rester nettes sur tous les thèmes et fonds. */
+:root {
+  --rail-bg: color-mix(in srgb, var(--bg) 96%, var(--surface));
+  --rail-border: var(--border);
+  --card-bg: color-mix(in srgb, var(--surface) 92%, var(--bg));
+  --card-border: color-mix(in srgb, var(--text) 10%, var(--border));
+  --row-sep: color-mix(in srgb, var(--text) 7%, transparent);
+  --seg-bg: color-mix(in srgb, var(--text) 6%, transparent);
+  --seg-active: var(--surface-hover);
+  --shadow-soft: 0 1px 2px rgba(0,0,0,.18);
+  --input-bg: color-mix(in srgb, var(--bg) 72%, var(--surface));
+  --input-focus-bg: var(--surface);
+  --input-border: color-mix(in srgb, var(--text) 14%, var(--border));
+  --select-bg: var(--surface);
+}
 body.img-dark {
   color-scheme: dark;
-  --bg: #14161b; --surface: rgba(24, 27, 34, 0.86); --surface-hover: rgba(38, 43, 54, 0.94);
-  --text: #f5f7fa; --text-muted: #c8d0de; --hover: rgba(255,255,255,.10); --press: rgba(255,255,255,.16);
-  --border: rgba(255,255,255,.18);
-  --input-bg: rgba(16, 18, 24, 0.82); --input-focus-bg: rgba(24, 27, 36, 0.96); --input-border: rgba(255,255,255,.22); --select-bg: #1b1e26;
+  --bg: #111317;
+  --surface: #1b1f27;
+  --surface-hover: #252b36;
+  --text: #f3f5f8;
+  --text-muted: #b6bfce;
+  --hover: rgba(255,255,255,.08);
+  --press: rgba(255,255,255,.14);
+  --border: rgba(255,255,255,.14);
+  --rail-bg: rgba(13, 16, 21, 0.72);
+  --rail-border: rgba(255,255,255,.10);
+  --card-bg: rgba(20, 24, 31, 0.72);
+  --card-border: rgba(255,255,255,.13);
+  --row-sep: rgba(255,255,255,.08);
+  --seg-bg: rgba(255,255,255,.07);
+  --seg-active: rgba(255,255,255,.16);
+  --input-bg: rgba(12, 15, 20, 0.78);
+  --input-focus-bg: rgba(22, 26, 34, 0.96);
+  --input-border: rgba(255,255,255,.18);
+  --select-bg: #1b1f27;
   color: var(--text);
 }
 body.img-light {
   color-scheme: light;
-  --bg: #f4f6f9; --surface: rgba(255, 255, 255, 0.88); --surface-hover: rgba(232, 236, 243, 0.96);
-  --text: #111318; --text-muted: #38404e; --hover: rgba(0,0,0,.07); --press: rgba(0,0,0,.13);
-  --border: rgba(0,0,0,.18);
-  --input-bg: rgba(255, 255, 255, 0.92); --input-focus-bg: #ffffff; --input-border: rgba(0,0,0,.24); --select-bg: #ffffff;
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-hover: #e7ebf2;
+  --text: #14171d;
+  --text-muted: #464f5f;
+  --hover: rgba(0,0,0,.06);
+  --press: rgba(0,0,0,.11);
+  --border: rgba(0,0,0,.14);
+  --rail-bg: rgba(246, 248, 251, 0.82);
+  --rail-border: rgba(0,0,0,.09);
+  --card-bg: rgba(255, 255, 255, 0.82);
+  --card-border: rgba(0,0,0,.11);
+  --row-sep: rgba(0,0,0,.07);
+  --seg-bg: rgba(0,0,0,.055);
+  --seg-active: #ffffff;
+  --input-bg: rgba(255,255,255,.94);
+  --input-focus-bg: #ffffff;
+  --input-border: rgba(0,0,0,.18);
+  --select-bg: #ffffff;
   color: var(--text);
 }
-body.img-dark nav { background: rgba(14, 16, 20, 0.56); backdrop-filter: blur(16px) saturate(1.15); border-right: 1px solid rgba(255,255,255,.12); }
-body.img-light nav { background: rgba(255, 255, 255, 0.76); backdrop-filter: blur(16px) saturate(1.15); border-right: 1px solid rgba(0,0,0,.12); }
-body.img-dark nav a, body.img-dark nav .brand { text-shadow: 0 1px 2px rgba(0,0,0,.5); }
-body.img-light nav a, body.img-light nav .brand { text-shadow: 0 1px 2px rgba(255,255,255,.65); }
-body.img-dark main { background: rgba(14, 16, 20, 0.58); backdrop-filter: blur(12px); }
-body.img-light main { background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(12px); }
-.wrap { position: relative; z-index: 1; display: flex; min-height: 100vh; }
-nav { width: 200px; flex: none; padding: 26px 10px 16px 14px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1px; }
-nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; padding: 0 10px 18px; }
-nav .brand img { width: 20px; height: 20px; }
-nav a { display: block; padding: 6px 10px; border-radius: calc(var(--radius) - 1px); color: var(--text-muted); text-decoration: none; }
-nav a:hover { color: var(--text); background: var(--hover); }
-nav a.on { color: var(--text); background: var(--hover); font-weight: 600; }
-nav .grow { flex: 1; }
-nav .ver { font-size: 11px; color: var(--text-muted); padding: 0 10px; line-height: 1.5; }
-nav .ver .ver-upd { display: inline-block; margin-top: 2px; padding: 0; color: var(--accent); font-weight: 600; background: transparent; }
-nav .ver .ver-upd:hover { text-decoration: underline; background: transparent; }
-main { flex: 1; min-width: 0; padding: 30px 40px 80px; max-width: 820px; }
-h1 { font-size: 20px; font-weight: 600; margin: 0 0 22px; }
-h2 { font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin: 26px 0 4px; }
-h2:first-of-type { margin-top: 0; }
-.f { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 46px; padding: 7px 0; border-bottom: 1px solid var(--border); }
-.f > label { flex: 1 1 190px; min-width: 0; }
-.f > :not(label), .f > label.switch { flex: none; max-width: 100%; }
-.f.col > label { flex: none; }
-.f > label small { display: block; color: var(--text-muted); font-size: 12px; margin-top: 1px; }
-.f input[type=text], .f select { width: min(280px, 100%); }
-.f input[type=number] { width: 90px; }
-.f input[type=range] { width: 180px; }
-.f .val { width: 46px; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 12px; }
-.f.col { flex-direction: column; align-items: stretch; gap: 8px; }
-.f .ctl { display: flex; gap: 6px; align-items: center; }
-input[type=color] { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 6px; padding: 2px; background: transparent; }
-.colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 24px; }
-.colors .f input[type=text] { width: 96px; font: 12px "Cascadia Mono", Consolas, monospace; }
-.presets { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 14px; border-bottom: 1px solid var(--border); }
-.preset { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 6px; border-radius: calc(var(--radius) - 1px); border: 1px solid var(--border); background: transparent; color: var(--text); }
-.preset:hover { background: var(--hover); }
-.preset.on { border-color: var(--accent); }
-.preset i { width: 20px; height: 20px; border-radius: 5px; display: block; border: 1px solid rgba(127,127,127,.25); position: relative; overflow: hidden; }
-.preset i b { position: absolute; right: 0; bottom: 0; width: 9px; height: 9px; }
-.keys { width: 100%; border-collapse: collapse; }
-.keys td { padding: 7px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
-.keys td:last-child { text-align: right; }
-.chip { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 2px 6px; padding: 2px 3px 2px 8px; border-radius: 5px; border: 1px solid var(--border); font-size: 12px; }
-.chip button { border: 0; background: transparent; color: var(--text-muted); width: 18px; height: 18px; border-radius: 4px; padding: 0; display: grid; place-items: center; }
-.chip button:hover { color: var(--text); background: var(--hover); }
-.chip button .icon { width: 12px; height: 12px; }
-.chip.rec { border-color: var(--accent); color: var(--text); padding-right: 8px; }
-.add { border: 1px dashed var(--border); background: transparent; color: var(--text-muted); border-radius: 5px; height: 22px; padding: 0 8px; font-size: 12px; margin-left: 6px; }
-.add:hover { color: var(--text); }
-.ext { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
-.ext img, .ext .noicon { width: 28px; height: 28px; border-radius: 6px; flex: none; }
-.ext .noicon { background: var(--hover); display: grid; place-items: center; color: var(--text-muted); }
-.ext .info { flex: 1; min-width: 0; }
-.ext .ds { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ext .acts { display: flex; gap: 6px; align-items: center; }
-.inline { display: flex; gap: 8px; padding: 10px 0; }
-.inline input { flex: 1; }
-.note { font-size: 12px; color: var(--text-muted); line-height: 1.55; padding: 4px 0 12px; }
-.report { white-space: pre; font: 11px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--text-muted); max-height: 200px; overflow: auto; padding: 8px 0; }
-.btns { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0; }
-.empty { color: var(--text-muted); padding: 14px 0; }
-#saved { position: fixed; z-index: 5; bottom: 16px; right: 20px; background: var(--surface); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; font-size: 12px; opacity: 0; transform: translateY(6px); transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out); pointer-events: none; }
-#saved.show { opacity: 1; transform: translateY(0); }
-main.fade { animation: sectIn 180ms var(--ease-out); }
-@keyframes sectIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
-/* Cartes d'aperçu visuel & comparaison Avant/Après */
-.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 10px 0 18px; }
+/* Couche de fond unique derrière tout le document */
+#bgwrap { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+#bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+#bgvid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+#dim { position: absolute; inset: 0; pointer-events: none; }
+
+/* Structure générale : rail latéral + zone de contenu aérée */
+.shell { position: relative; z-index: 1; display: flex; min-height: 100vh; }
+
+/* Rail latéral */
+nav.rail {
+  width: 252px; flex: none; position: sticky; top: 0; height: 100vh;
+  display: flex; flex-direction: column;
+  background: var(--rail-bg); border-right: 1px solid var(--rail-border);
+  padding: 18px 12px 14px; overflow-y: auto;
+}
+body.img-dark nav.rail, body.img-light nav.rail { backdrop-filter: blur(22px) saturate(1.2); }
+
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 4px 10px 14px;
+}
+.brand img { width: 22px; height: 22px; flex: none; }
+.brand .bname { font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
+.brand .bver {
+  margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums;
+  color: var(--text-muted); padding: 2px 6px; border-radius: 5px;
+  background: var(--seg-bg);
+}
+
+/* Recherche globale dans le rail */
+.search-box { position: relative; margin: 0 2px 14px; }
+.search-box .icon {
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; color: var(--text-muted); pointer-events: none;
+}
+#set-search {
+  width: 100%; height: 32px; padding: 0 28px 0 30px; font-size: 12.5px;
+  border-radius: 8px; background: var(--input-bg); border: 1px solid var(--card-border);
+}
+#set-search:focus { background: var(--input-focus-bg); }
+.search-clear {
+  position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+  width: 22px; height: 22px; border: 0; border-radius: 5px; padding: 0;
+  background: transparent; color: var(--text-muted); display: none; place-items: center;
+}
+.search-clear.show { display: grid; }
+.search-clear:hover { background: var(--hover); color: var(--text); }
+.search-clear .icon { position: static; transform: none; width: 12px; height: 12px; }
+
+.nav-grp { display: flex; flex-direction: column; gap: 1px; margin-bottom: 14px; }
+.nav-grp-lbl {
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-muted); padding: 0 10px 5px; opacity: .78;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px;
+  border-radius: 7px; color: var(--text-muted); text-decoration: none; font-size: 13px;
+  position: relative;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.nav-item .icon { width: 15px; height: 15px; opacity: .82; }
+.nav-item:hover { background: var(--hover); color: var(--text); }
+.nav-item.on { background: var(--seg-active); color: var(--text); font-weight: 560; box-shadow: inset 0 0 0 1px var(--card-border); }
+.nav-item.on .icon { color: var(--ui-accent, var(--accent)); opacity: 1; }
+.nav-item.on::before {
+  content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 2.5px;
+  border-radius: 2px; background: var(--ui-accent, var(--accent));
+}
+.nav-grow { flex: 1; }
+.rail-foot {
+  padding: 10px 10px 2px; border-top: 1px solid var(--row-sep);
+  font-size: 11px; color: var(--text-muted); line-height: 1.5;
+}
+.rail-upd {
+  display: inline-flex; align-items: center; gap: 5px; margin-top: 4px;
+  padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
+  color: var(--ui-accent, var(--accent)); text-decoration: none;
+  background: color-mix(in srgb, var(--ui-accent, var(--accent)) 14%, transparent);
+}
+.rail-upd:hover { background: color-mix(in srgb, var(--ui-accent, var(--accent)) 22%, transparent); }
+
+/* Zone de résultats de recherche */
+#search-results { display: none; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+#search-results.show { display: flex; }
+.sr-item {
+  display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border: 0;
+  border-radius: 7px; background: transparent; text-align: left; color: var(--text);
+}
+.sr-item:hover { background: var(--hover); }
+.sr-item strong { font-size: 12.5px; font-weight: 560; }
+.sr-item small { font-size: 11px; color: var(--text-muted); }
+.sr-empty { padding: 8px 10px; font-size: 12px; color: var(--text-muted); }
+
+/* Contenu principal */
+.content { flex: 1; min-width: 0; padding: 34px 44px 88px; }
+main { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+main.fade { animation: sectIn 170ms var(--ease-out); }
+@keyframes sectIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--row-sep); }
+.page-head h1 { margin: 0; font-size: 23px; font-weight: 650; letter-spacing: -0.02em; color: var(--text); line-height: 1.2; }
+.page-head p { margin: 5px 0 0; font-size: 13px; color: var(--text-muted); max-width: 620px; line-height: 1.45; }
+.page-head-acts { display: flex; gap: 8px; flex: none; padding-top: 2px; }
+
+/* Sections & cartes */
+.sec { display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 24px; }
+.sec.flash .card {
+  border-color: var(--ui-accent, var(--accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-accent, var(--accent)) 22%, transparent);
+}
+.sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 2px; }
+.sec-title { margin: 0; font-size: 13px; font-weight: 620; color: var(--text); letter-spacing: -0.005em; }
+.sec-sub { margin: 2px 0 0; font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+.card {
+  background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 11px;
+  overflow: hidden; box-shadow: var(--shadow-soft);
+  transition: border-color var(--dur-med) var(--ease-out), box-shadow var(--dur-med) var(--ease-out);
+}
+body.img-dark .card, body.img-light .card { backdrop-filter: blur(18px) saturate(1.18); }
+.card-pad { padding: 14px 16px; }
+.card.alert-card { border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 55%, var(--card-border)); }
+
+/* Lignes de réglage dans une carte */
+.row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
+  min-height: 52px; padding: 11px 16px; border-bottom: 1px solid var(--row-sep);
+}
+.row:last-child { border-bottom: 0; }
+.row > label { flex: 1 1 220px; min-width: 0; font-size: 13px; font-weight: 500; color: var(--text); }
+.row > label small { display: block; font-size: 12px; font-weight: 400; color: var(--text-muted); margin-top: 2px; line-height: 1.38; }
+.row > :not(label), .row > label.switch { flex: none; max-width: 100%; }
+.row.col { flex-direction: column; align-items: stretch; gap: 9px; }
+.row.col > label { flex: none; }
+.row .ctl { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.row input[type=text], .row input[type=url], .row select { width: min(260px, 100%); }
+.row input[type=number] { width: 88px; }
+.row input[type=range] { width: 164px; }
+.row .val { width: 44px; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+
+/* Contrôle segmenté tactile (2 à 3 choix) */
+.seg {
+  display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px;
+  background: var(--seg-bg); border: 1px solid var(--row-sep);
+}
+.seg button {
+  height: 26px; padding: 0 11px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-muted); font-size: 12.5px; font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.seg button:hover { color: var(--text); }
+.seg button.on {
+  background: var(--seg-active); color: var(--text); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0,0,0,.18), inset 0 0 0 1px var(--card-border);
+}
+
+/* Couleurs */
+.colors-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 0;
+}
+.color-cell {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 16px; border-bottom: 1px solid var(--row-sep); border-right: 1px solid var(--row-sep);
+}
+.color-cell label { font-size: 12.5px; color: var(--text); min-width: 0; }
+.color-cell .ctl { display: flex; align-items: center; gap: 6px; flex: none; }
+.color-cell input[type=text] { width: 82px; height: 28px; padding: 0 7px; font: 11.5px "Cascadia Mono", Consolas, monospace; }
+input[type=color] {
+  width: 28px; height: 28px; border: 1px solid var(--input-border); border-radius: 6px;
+  padding: 2px; background: var(--input-bg); flex: none;
+}
+.icon-btn {
+  width: 28px; height: 28px; padding: 0; display: inline-grid; place-items: center;
+  border-radius: 6px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text-muted);
+}
+.icon-btn:hover { background: var(--surface-hover); color: var(--text); }
+.icon-btn .icon { width: 14px; height: 14px; }
+
+/* Tuiles de thèmes */
+.themes-grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px;
+}
+@media (max-width: 720px) {
+  .themes-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+}
+.theme-tile {
+  display: flex; flex-direction: column; gap: 7px; padding: 8px; border-radius: 9px;
+  border: 1px solid var(--card-border); background: var(--input-bg); color: var(--text); text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.theme-tile:hover { border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 55%, var(--card-border)); }
+.theme-tile.on { border-color: var(--ui-accent, var(--accent)); box-shadow: 0 0 0 1px var(--ui-accent, var(--accent)); }
+.theme-sw {
+  height: 36px; border-radius: 6px; display: flex; overflow: hidden;
+  border: 1px solid rgba(127,127,127,.22);
+}
+.theme-sw span { flex: 1; }
+.theme-sw span:last-child { flex: 0.48; }
+.theme-name { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 560; }
+.theme-name .icon { width: 13px; height: 13px; color: var(--ui-accent, var(--accent)); }
+
+/* Comparaison Avant / Après */
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .cmp-card { display: flex; flex-direction: column; gap: 6px; }
-.cmp-card .clabel { font-size: 11.5px; color: var(--text-muted); font-weight: 600; display: flex; justify-content: space-between; }
+.cmp-card .clabel { font-size: 11.5px; color: var(--text-muted); font-weight: 560; display: flex; justify-content: space-between; }
 .mini-win {
-  height: 118px; border: 1px solid var(--mw-border, #2a2a2a); border-radius: 9px; overflow: hidden;
+  height: 112px; border: 1px solid var(--mw-border, #2a2a2a); border-radius: 9px; overflow: hidden;
   background: var(--mw-bg, #141414); display: flex; padding: var(--mw-gap, 5px); gap: var(--mw-gap, 5px);
-  box-shadow: 0 4px 16px rgba(0,0,0,.18);
 }
 .mini-win.pos-right { flex-direction: row-reverse; }
 .mini-win.pos-top { flex-direction: column; }
-.mini-win .ms {
-  width: 68px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 5px;
-  border-radius: calc(var(--mw-rad, 7px) * .8); background: transparent;
-}
+.mini-win .ms { width: 64px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 5px; border-radius: calc(var(--mw-rad, 7px) * .8); }
 .mini-win.sb-card .ms { background: var(--mw-surf, #1d1d1d); border: 1px solid var(--mw-border, #2a2a2a); }
 .mini-win.pos-top .ms { width: auto; height: 22px; flex-direction: row; align-items: center; padding: 2px 5px; }
 .mini-win.mode-icons .ms { width: 24px; align-items: center; }
 .mini-win.mode-hidden .ms { display: none; }
-.mini-win .mt { height: 11px; border-radius: calc(var(--mw-rad, 7px) * .5); background: color-mix(in srgb, var(--mw-text, #e4e4e4) 10%, transparent); }
+.mini-win .mt { height: 10px; border-radius: calc(var(--mw-rad, 7px) * .5); background: color-mix(in srgb, var(--mw-text, #e4e4e4) 11%, transparent); }
 .mini-win.pos-top .mt { width: 42px; height: 14px; }
 .mini-win.mode-icons .mt { width: 14px; height: 14px; }
 .mini-win .mt.act { background: var(--mw-hover, #262626); }
 .mini-win.ts-bar .mt.act { box-shadow: inset 2px 0 0 var(--mw-acc, #7ea6e0); }
 .mini-win.ts-outline .mt.act { box-shadow: inset 0 0 0 1px var(--mw-acc, #7ea6e0); background: transparent; }
-.mini-win .mp {
-  flex: 1; background: var(--mw-surf, #1d1d1d); border: var(--mw-pb, 1px) solid var(--mw-border, #2a2a2a);
-  border-radius: var(--mw-rad, 7px); display: flex; flex-direction: column; overflow: hidden;
-}
-.mini-win .mbar { height: 16px; border-bottom: 1px solid var(--mw-border, #2a2a2a); display: flex; align-items: center; gap: 3px; padding: 0 6px; }
+.mini-win .mp { flex: 1; background: var(--mw-surf, #1d1d1d); border: var(--mw-pb, 1px) solid var(--mw-border, #2a2a2a); border-radius: var(--mw-rad, 7px); display: flex; flex-direction: column; overflow: hidden; }
+.mini-win .mbar { height: 16px; border-bottom: 1px solid var(--mw-border, #2a2a2a); display: flex; align-items: center; gap: 4px; padding: 0 6px; }
 .mini-win .mdot { width: 5px; height: 5px; border-radius: 50%; background: var(--mw-acc, #7ea6e0); }
 .mini-win .murl { flex: 1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--mw-text, #e4e4e4) 14%, transparent); }
 .mini-win .mbody { flex: 1; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
 .mini-win .mln { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--mw-text, #e4e4e4) 12%, transparent); }
-.mini-win .mln.short { width: 58%; background: color-mix(in srgb, var(--mw-acc, #7ea6e0) 45%, transparent); }
+.mini-win .mln.short { width: 58%; background: color-mix(in srgb, var(--mw-acc, #7ea6e0) 48%, transparent); }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; padding: 8px 0 14px; border-bottom: 1px solid var(--border); }
+/* Tuiles schématiques (position, mode, densité, split) */
+.tile-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .pcard {
-  display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 9px;
-  border-radius: var(--radius); border: 1px solid var(--border); background: transparent; text-align: left;
-  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  display: flex; flex-direction: column; align-items: stretch; gap: 7px; padding: 10px;
+  border-radius: 9px; border: 1px solid var(--card-border); background: var(--input-bg); text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
-.pcard:hover { background: var(--hover); }
-.pcard.on { border-color: var(--accent); background: var(--accent-weak); }
+.pcard:hover { background: var(--surface-hover); }
+.pcard.on {
+  border-color: var(--ui-accent, var(--accent));
+  background: color-mix(in srgb, var(--ui-accent, var(--accent)) 11%, var(--input-bg));
+}
 .pcard strong { font-size: 12.5px; font-weight: 600; color: var(--text); }
-.pcard small { font-size: 11px; color: var(--text-muted); line-height: 1.35; }
+.pcard small { font-size: 11px; color: var(--text-muted); line-height: 1.32; }
 .schem {
-  height: 54px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg);
+  height: 50px; border-radius: 6px; border: 1px solid var(--card-border); background: var(--bg);
   display: flex; padding: 4px; gap: 4px; overflow: hidden;
 }
 .schem.col { flex-direction: column; }
 .schem.r { flex-direction: row-reverse; }
-.schem .s-sb { width: 22px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 42%, var(--surface)); flex: none; }
+.schem .s-sb { width: 22px; border-radius: 3px; background: color-mix(in srgb, var(--ui-accent, var(--accent)) 45%, var(--surface)); flex: none; }
 .schem .s-sb.ic { width: 10px; }
 .schem .s-sb.top { width: auto; height: 10px; }
-.schem .s-main { flex: 1; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; padding: 4px; }
+.schem .s-main { flex: 1; border-radius: 3px; background: var(--surface); border: 1px solid var(--card-border); display: flex; flex-direction: column; gap: 3px; padding: 4px; }
 .schem .s-row { height: 6px; border-radius: 2px; background: color-mix(in srgb, var(--text) 14%, transparent); }
-.schem .s-row.act { background: var(--accent); }
+.schem .s-row.act { background: var(--ui-accent, var(--accent)); }
 .schem.grid2 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; }
-.schem .s-box { flex: 1; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); }
-.schem .s-box.hi { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.schem .s-box { flex: 1; border-radius: 3px; background: var(--surface); border: 1px solid var(--card-border); }
+.schem .s-box.hi { border-color: var(--ui-accent, var(--accent)); background: color-mix(in srgb, var(--ui-accent, var(--accent)) 18%, var(--surface)); }
 .schem .s-stack { flex: 1; display: flex; flex-direction: column; gap: 3px; }
-.fdesc { font-size: 12px; color: var(--text-muted); margin: 4px 0 6px; line-height: 1.45; }
-code { font: 12px "Cascadia Mono", Consolas, monospace; }
 
-/* Liste descriptive des variables du message de bienvenue */
-.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin-top: 4px; }
-.vitem {
-  display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border-radius: calc(var(--radius) - 1px);
-  border: 1px solid var(--input-border, var(--border)); background: var(--input-bg, transparent);
-  color: var(--text); text-align: left;
-  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+/* Séparateurs préréglés */
+.sep-presets { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.sep-btn {
+  min-width: 30px; height: 28px; padding: 0 8px; border-radius: 6px;
+  border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text); font-size: 12.5px;
 }
-.vitem:hover { border-color: var(--ui-accent, var(--accent)); background: var(--surface-hover); }
-.vitem code {
-  font: 11px "Cascadia Mono", Consolas, monospace; padding: 1px 5px; border-radius: 4px;
-  background: var(--hover); color: var(--text); white-space: nowrap; flex: none;
-}
-.vitem span { font-size: 11.5px; color: var(--text-muted); line-height: 1.3; }
-.gprev { font-size: 12.5px; color: var(--text-muted); padding: 8px 10px; border-radius: calc(var(--radius) - 1px); background: var(--input-bg, color-mix(in srgb, var(--bg) 55%, transparent)); border: 1px dashed var(--border); margin-top: 4px; }
-.gprev b { color: var(--text); font-weight: 500; white-space: pre-line; }
+.sep-btn:hover { background: var(--surface-hover); }
+.sep-btn.on { border-color: var(--ui-accent, var(--accent)); background: color-mix(in srgb, var(--ui-accent, var(--accent)) 16%, var(--input-bg)); font-weight: 600; }
 
-/* Sélecteur de polices installées */
+/* Scène d'aperçu de la popup de recherche (Ctrl+T) */
+.pal-stage {
+  position: relative; padding: 28px 20px; border-radius: 11px; overflow: hidden;
+  border: 1px solid var(--card-border);
+  background:
+    radial-gradient(circle at 20% 25%, rgba(126,166,224,.34), transparent 52%),
+    radial-gradient(circle at 80% 70%, rgba(236,154,108,.28), transparent 50%),
+    repeating-conic-gradient(rgba(127,127,127,.11) 0% 25%, transparent 0% 50%) 0 0 / 18px 18px,
+    var(--bg);
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.pal-pv {
+  width: min(100%, var(--pp-w, 540px));
+  border: var(--pp-bw, 1px) solid var(--pp-border, var(--border));
+  background: var(--pp-bg, var(--surface));
+  border-radius: var(--pp-r, 10px);
+  overflow: hidden;
+  box-shadow: 0 18px 42px rgba(0,0,0,.35);
+  color: var(--pp-text, var(--text));
+  backdrop-filter: var(--pp-blur, none);
+}
+.pal-pv-bar { display: flex; align-items: center; gap: 9px; padding: 0 13px; height: 44px; border-bottom: 1px solid var(--pp-border, var(--border)); font-size: var(--pp-fs, 15px); }
+.pal-pv.compact .pal-pv-bar { height: 36px; padding: 0 10px; }
+.pal-pv-bar .icon { width: 16px; height: 16px; color: var(--pp-ic, var(--pp-muted, var(--text-muted))); }
+.pal-pv-bar .pph { color: var(--pp-muted, var(--text-muted)); flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pal-pv-bar .pmode { font-size: 11.5px; color: var(--pp-muted, var(--text-muted)); white-space: nowrap; }
+.pal-pv-grp { font-size: 11px; color: var(--pp-muted, var(--text-muted)); padding: 7px 12px 2px; }
+.pal-pv-it { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 35px; font-size: 13px; }
+.pal-pv.compact .pal-pv-it { height: 27px; gap: 8px; padding: 0 10px; font-size: 12.5px; }
+.pal-pv.url-below .pal-pv-it { height: 45px; }
+.pal-pv.url-below.compact .pal-pv-it { height: 37px; }
+.pal-pv-it.sel { background: color-mix(in srgb, var(--pp-acc, var(--ui-accent, var(--accent))) 20%, transparent); }
+.pal-pv-it .pic { color: var(--pp-ic, var(--pp-muted, var(--text-muted))); display: grid; place-items: center; flex: none; }
+.pal-pv-it .pic .icon { width: 15px; height: 15px; }
+.pal-pv-it .pitxt { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; }
+.pal-pv.url-below .pal-pv-it .pitxt { flex-direction: column; align-items: stretch; gap: 1px; }
+.pal-pv-it .pt1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.pal-pv-it .psep { color: var(--pp-url, var(--pp-muted, var(--text-muted))); font-size: var(--pp-url-fs, 12px); opacity: .62; flex: none; }
+.pal-pv-it .pt2 { color: var(--pp-url, var(--pp-muted, var(--text-muted))); font-size: var(--pp-url-fs, 12px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.pal-pv-it .phint { margin-left: auto; color: var(--pp-muted, var(--text-muted)); font-size: 11px; white-space: nowrap; }
+.pal-pv.no-ic .pic, .pal-pv.no-url .pt2, .pal-pv.no-url .psep, .pal-pv.url-below .psep, .pal-pv.no-hint .phint, .pal-pv.no-mode .pmode, .pal-pv.no-sic .psic, .pal-pv.no-grp .pal-pv-grp { display: none; }
+.pal-stage-note { font-size: 11.5px; color: var(--text-muted); text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+
+/* Polices */
 .font-picker { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .font-head { display: flex; gap: 6px; align-items: center; }
 .font-head input { flex: 1; }
-.font-list {
-  max-height: 220px; overflow-y: auto; border: 1px solid var(--input-border, var(--border));
-  border-radius: calc(var(--radius) - 1px); background: var(--input-bg, var(--surface)); padding: 4px;
-  display: flex; flex-direction: column; gap: 1px;
-}
-.font-opt {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 5px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left;
-}
+.font-list { max-height: 210px; overflow-y: auto; border: 1px solid var(--input-border); border-radius: 8px; background: var(--input-bg); padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.font-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; }
 .font-opt:hover { background: var(--hover); }
-.font-opt.on { background: color-mix(in srgb, var(--ui-accent, var(--accent)) 20%, transparent); outline: 1px solid color-mix(in srgb, var(--ui-accent, var(--accent)) 55%, transparent); }
+.font-opt.on { background: color-mix(in srgb, var(--ui-accent, var(--accent)) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-accent, var(--accent)) 55%, transparent); }
 .font-opt .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 .font-opt .fs { color: var(--text-muted); font-size: 12px; flex: none; }
 
-/* Aperçu de la barre de défilement */
-.sb-preview {
-  height: 76px; overflow-y: scroll; padding: 8px 12px; border-radius: calc(var(--radius) - 1px);
-  border: 1px solid var(--input-border, var(--border)); background: var(--input-bg, var(--surface));
-  font-size: 12px; color: var(--text-muted); line-height: 1.75;
-}
+/* Aperçu scrollbar */
+.sb-preview { height: 74px; overflow-y: scroll; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--input-border); background: var(--input-bg); font-size: 12px; color: var(--text-muted); line-height: 1.75; }
 
-/* Listes réordonnables (ordre des blocs et des widgets) */
-.ord-list { display: flex; flex-direction: column; gap: 5px; width: 100%; }
-.ord-row {
-  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
-  border-radius: calc(var(--radius) - 1px); border: 1px solid var(--input-border, var(--border));
-  background: var(--input-bg, var(--surface));
-}
-.ord-row .ord-lbl { flex: 1; font-size: 13px; color: var(--text); }
+/* Variables message de bienvenue */
+.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 6px; margin-top: 2px; }
+.vitem { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--input-border); background: var(--input-bg); color: var(--text); text-align: left; }
+.vitem:hover { border-color: var(--ui-accent, var(--accent)); background: var(--surface-hover); }
+.vitem code { font: 11px "Cascadia Mono", Consolas, monospace; padding: 1px 5px; border-radius: 4px; background: var(--seg-bg); color: var(--text); white-space: nowrap; flex: none; }
+.vitem span { font-size: 11.5px; color: var(--text-muted); line-height: 1.3; }
+.gprev { font-size: 12.5px; color: var(--text-muted); padding: 8px 10px; border-radius: 8px; background: var(--input-bg); border: 1px dashed var(--card-border); }
+.gprev b { color: var(--text); font-weight: 500; white-space: pre-line; }
+
+/* Ordre des blocs / widgets */
+.ord-list { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.ord-row { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 7px; border: 1px solid var(--input-border); background: var(--input-bg); }
+.ord-row .ord-lbl { flex: 1; font-size: 12.5px; color: var(--text); }
 .ord-row .btn { width: 26px; height: 24px; padding: 0; justify-content: center; }
 
-/* Aperçu de la popup de recherche (Ctrl+T) */
-.pal-preview-wrap {
-  padding: 18px; border-radius: var(--radius); border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 60%, var(--surface)); margin: 6px 0 18px;
-  display: flex; justify-content: center;
-}
-.pal-pv {
-  width: min(100%, var(--pp-w, 520px)); border: 1px solid var(--pp-border, var(--border));
-  background: var(--pp-bg, var(--surface)); border-radius: var(--pp-r, 10px); overflow: hidden;
-  box-shadow: 0 12px 28px rgba(0,0,0,.28); color: var(--pp-text, var(--text));
-}
-.pal-pv-bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 42px; border-bottom: 1px solid var(--pp-border, var(--border)); font-size: var(--pp-fs, 15px); }
-.pal-pv.compact .pal-pv-bar { height: 34px; }
-.pal-pv-bar span { color: var(--pp-muted, var(--text-muted)); }
-.pal-pv-it { display: flex; align-items: center; gap: 9px; padding: 0 10px; height: 32px; font-size: 13px; }
-.pal-pv.compact .pal-pv-it { height: 25px; font-size: 12px; }
-.pal-pv-it.sel { background: color-mix(in srgb, var(--pp-acc, var(--ui-accent, var(--accent))) 20%, transparent); }
-.pal-pv-it .pt2 { color: var(--pp-muted, var(--text-muted)); font-size: 11.5px; }
-.pal-pv-it .phint { margin-left: auto; color: var(--pp-muted, var(--text-muted)); font-size: 11px; }
-.pal-pv.no-ic .pic, .pal-pv.no-url .pt2, .pal-pv.no-hint .phint { display: none; }
-
-/* Éditeur de raccourcis style YouTube Studio */
-.sd-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 12px; }
-.sd-row {
-  display: flex; align-items: center; gap: 10px;
-  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
-}
+/* Raccourcis rapides (style YouTube Studio) */
+.sd-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 12px; }
+.sd-row { display: flex; align-items: center; gap: 8px; }
 .sd-row.dragging { opacity: .45; }
 .sd-row.drop-before { box-shadow: 0 -2px 0 0 var(--ui-accent, var(--accent)); }
-.sd-grip {
-  width: 24px; height: 48px; display: grid; place-items: center; flex: none;
-  color: var(--text-muted); cursor: grab; border-radius: 6px;
-}
+.sd-grip { width: 24px; height: 46px; display: grid; place-items: center; flex: none; color: var(--text-muted); cursor: grab; border-radius: 6px; }
 .sd-grip:hover { background: var(--hover); color: var(--text); }
-.sd-grip:active { cursor: grabbing; }
-.sd-grip .icon { width: 18px; height: 18px; }
-.sd-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(140px, 0.72fr) 1fr; gap: 10px; }
-.sd-box {
-  display: flex; flex-direction: column; gap: 1px; padding: 6px 12px 7px;
-  border-radius: 10px; border: 1px solid var(--input-border, var(--border));
-  background: var(--input-bg, color-mix(in srgb, var(--bg) 70%, var(--surface)));
-  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
-}
-.sd-box:focus-within { background: var(--input-focus-bg, var(--surface)); border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 80%, var(--border)); }
-.sd-lbl { font-size: 11px; color: var(--text-muted); line-height: 1.25; user-select: none; }
-.sd-box input {
-  border: 0 !important; background: transparent !important; box-shadow: none !important; height: 22px !important; padding: 0 !important;
-  font-size: 13.5px; width: 100%; border-radius: 0 !important; color: var(--text);
-}
-.sd-del {
-  width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent;
-  color: var(--text-muted); display: grid; place-items: center; flex: none;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
+.sd-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(140px, 0.72fr) 1fr; gap: 8px; }
+.sd-box { display: flex; flex-direction: column; gap: 1px; padding: 6px 11px 7px; border-radius: 8px; border: 1px solid var(--input-border); background: var(--input-bg); }
+.sd-box:focus-within { background: var(--input-focus-bg); border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 80%, var(--border)); }
+.sd-lbl { font-size: 10.5px; color: var(--text-muted); line-height: 1.25; }
+.sd-box input { border: 0 !important; background: transparent !important; box-shadow: none !important; height: 22px !important; padding: 0 !important; font-size: 13px; width: 100%; }
+.sd-del { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); display: grid; place-items: center; flex: none; }
 .sd-del:hover { background: var(--hover); color: #e5534b; }
-.sd-del .icon { width: 16px; height: 16px; }
-.sd-add {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  width: 100%; max-width: 340px; height: 38px; padding: 0 20px;
-  border-radius: 999px; border: 1px solid var(--border);
-  background: var(--hover); color: var(--text); font-size: 13.5px; font-weight: 500;
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
-}
-.sd-add:hover { background: color-mix(in srgb, var(--text) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.sd-add .icon { width: 16px; height: 16px; }
+.sd-add { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%; max-width: 300px; height: 36px; border-radius: 999px; border: 1px solid var(--card-border); background: var(--seg-bg); color: var(--text); font-size: 13px; font-weight: 500; }
+.sd-add:hover { background: var(--surface-hover); border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 45%, var(--card-border)); }
 
-/* Bannière doc CSS */
-.doc-banner {
-  display: flex; align-items: center; gap: 12px; padding: 11px 14px; margin-bottom: 14px;
-  border-radius: var(--radius); border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-}
-.doc-banner .info { flex: 1; min-width: 0; }
+/* Profils */
+.prof-row { display: flex; gap: 12px; align-items: center; padding: 13px 16px; border-bottom: 1px solid var(--row-sep); }
+.prof-row:last-child { border-bottom: 0; }
+.prof-ava { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #141414; flex: none; }
+.prof-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.prof-top { display: flex; align-items: center; gap: 8px; }
+.prof-top input { height: 28px; width: 190px; }
+.badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--ui-accent, var(--accent)) 18%, transparent); color: var(--ui-accent, var(--accent)); }
+.pick-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sw-row { display: flex; gap: 5px; align-items: center; }
+.sw-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid transparent; padding: 0; }
+.sw-dot.on { border-color: var(--text); transform: scale(1.08); }
+.ic-row { display: flex; gap: 3px; flex-wrap: wrap; }
+.ic-dot { width: 26px; height: 26px; border-radius: 6px; border: 1px solid transparent; background: transparent; color: var(--text-muted); display: grid; place-items: center; padding: 0; }
+.ic-dot:hover { background: var(--hover); color: var(--text); }
+.ic-dot.on { border-color: var(--ui-accent, var(--accent)); background: color-mix(in srgb, var(--ui-accent, var(--accent)) 15%, transparent); color: var(--text); }
+.ic-dot .icon { width: 14px; height: 14px; }
+
+/* Raccourcis clavier */
+.keys { width: 100%; border-collapse: collapse; }
+.keys tr { border-bottom: 1px solid var(--row-sep); }
+.keys tr:last-child { border-bottom: 0; }
+.keys td { padding: 9px 16px; vertical-align: middle; font-size: 13px; }
+.keys td:last-child { text-align: right; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 2px 5px; padding: 2px 3px 2px 8px; border-radius: 6px; border: 1px solid var(--input-border); background: var(--input-bg); font: 11.5px/1.3 var(--font); }
+.chip button { border: 0; background: transparent; color: var(--text-muted); width: 18px; height: 18px; border-radius: 4px; padding: 0; display: grid; place-items: center; }
+.chip button:hover { color: var(--text); background: var(--hover); }
+.chip button .icon { width: 11px; height: 11px; }
+.chip.rec { border-color: var(--ui-accent, var(--accent)); color: var(--ui-accent, var(--accent)); padding-right: 8px; }
+.add-key { border: 1px dashed var(--input-border); background: transparent; color: var(--text-muted); border-radius: 6px; height: 24px; padding: 0 8px; font-size: 11.5px; margin-left: 5px; }
+.add-key:hover { color: var(--text); border-color: var(--ui-accent, var(--accent)); }
+
+/* Extensions & bloqueur */
+.ext-row { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--row-sep); }
+.ext-row:last-child { border-bottom: 0; }
+.ext-row img, .ext-row .noicon { width: 30px; height: 30px; border-radius: 7px; flex: none; }
+.ext-row .noicon { background: var(--seg-bg); display: grid; place-items: center; color: var(--text-muted); }
+.ext-row .info { flex: 1; min-width: 0; }
+.ext-row .name { font-size: 13px; font-weight: 560; }
+.ext-row .ds { color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-row .acts { display: flex; gap: 6px; align-items: center; }
+.stat-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.stat-num { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: -0.02em; }
+.report { white-space: pre-wrap; font: 11px/1.6 "Cascadia Mono", Consolas, monospace; color: var(--text-muted); max-height: 190px; overflow: auto; padding: 10px 12px; border-radius: 8px; background: var(--input-bg); border: 1px solid var(--input-border); }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.note { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+.empty { color: var(--text-muted); font-size: 12.5px; padding: 14px 16px; }
+code { font: 11.5px "Cascadia Mono", Consolas, monospace; }
+
+.doc-banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .doc-banner strong { display: block; font-size: 13px; }
 .doc-banner small { color: var(--text-muted); font-size: 12px; }
-@media (max-width: 600px) { .sd-fields { grid-template-columns: 1fr; } }
-/* Page étroite (panneau scindé) : le menu passe en haut, sur une ligne défilante. */
-@media (max-width: 760px) {
-  .wrap { flex-direction: column; }
-  nav { position: sticky; top: 0; z-index: 2; width: auto; height: auto; flex-direction: row; overflow-x: auto; padding: 10px 12px; gap: 2px; background: var(--bg); border-bottom: 1px solid var(--border); scrollbar-width: none; }
-  nav .brand, nav .grow, nav .ver { display: none; }
-  nav a { white-space: nowrap; }
-  main { padding: 20px 18px 60px; }
+
+#saved {
+  position: fixed; z-index: 10; bottom: 18px; right: 22px;
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--surface); border: 1px solid var(--card-border);
+  padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 500;
+  box-shadow: 0 6px 20px rgba(0,0,0,.24);
+  opacity: 0; transform: translateY(6px); pointer-events: none;
+  transition: opacity var(--dur-med) var(--ease-out), transform var(--dur-med) var(--ease-out);
+}
+#saved.show { opacity: 1; transform: translateY(0); }
+#saved .icon { width: 13px; height: 13px; color: var(--ui-accent, var(--accent)); }
+
+@media (max-width: 620px) {
+  .sd-fields { grid-template-columns: 1fr; }
+  .page-head { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 820px) {
+  .shell { flex-direction: column; }
+  nav.rail {
+    position: sticky; top: 0; z-index: 5; width: auto; height: auto;
+    padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--rail-border);
+  }
+  .brand, .nav-grp-lbl, .nav-grow, .rail-foot, #search-results { display: none !important; }
+  .search-box { margin-bottom: 8px; }
+  .nav-groups { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .nav-groups::-webkit-scrollbar { display: none; }
+  .nav-grp { flex-direction: row; margin: 0; gap: 2px; }
+  .nav-item { white-space: nowrap; height: 30px; padding: 0 9px; }
+  .nav-item.on::before { display: none; }
+  .content { padding: 20px 16px 64px; }
 }
 </style>
 </head>
 <body>
 <div id="bgwrap"><div id="bg"></div><video id="bgvid" autoplay loop muted playsinline></video><div id="dim"></div></div>
-<div class="wrap">
-<nav id="nav">
-  <div class="brand"><img src="/icon.svg" alt="">Ferrum</div>
-  <a data-s="appearance" id="na_appearance">Apparence</a>
-  <a data-s="layout" id="na_layout">Barre latérale et panneaux</a>
-  <a data-s="home" id="na_home">Page d'accueil</a>
-  <a data-s="palette" id="na_palette">Popup de recherche</a>
-  <a data-s="behavior" id="na_behavior">Recherche et démarrage</a>
-  <a data-s="language" id="na_language">Langue</a>
-  <a data-s="profiles" id="na_profiles">Profils</a>
-  <a data-s="keys" id="na_keys">Raccourcis clavier</a>
-  <a data-s="adblock" id="na_adblock">Bloqueur</a>
-  <a data-s="extensions" id="na_extensions">Extensions</a>
-  <a data-s="css" id="na_css">CSS personnalisé</a>
-  <a data-s="data" id="na_data">Données et mémoire</a>
-  <div class="grow"></div>
-  <div class="ver" id="ver"></div>
-</nav>
-<main id="main"></main>
+<div class="shell">
+  <nav class="rail" id="nav">
+    <div class="brand">
+      <img src="/icon.svg" alt="">
+      <span class="bname">Ferrum</span>
+      <span class="bver" id="bver"></span>
+    </div>
+    <div class="search-box">
+      <span id="srch-ic"></span>
+      <input type="search" id="set-search" autocomplete="off" spellcheck="false" placeholder="Rechercher un réglage… (/)">
+      <button type="button" class="search-clear" id="set-search-clr" title="Effacer"></button>
+    </div>
+    <div id="search-results"></div>
+    <div class="nav-groups" id="nav-groups">
+      <div class="nav-grp">
+        <div class="nav-grp-lbl" id="gl_interface">Interface</div>
+        <a class="nav-item" data-s="appearance"><span class="ni"></span><span id="na_appearance">Apparence</span></a>
+        <a class="nav-item" data-s="layout"><span class="ni"></span><span id="na_layout">Barre d'onglets</span></a>
+        <a class="nav-item" data-s="home"><span class="ni"></span><span id="na_home">Page d'accueil</span></a>
+        <a class="nav-item" data-s="palette"><span class="ni"></span><span id="na_palette">Popup de recherche</span></a>
+      </div>
+      <div class="nav-grp">
+        <div class="nav-grp-lbl" id="gl_browsing">Navigation</div>
+        <a class="nav-item" data-s="general"><span class="ni"></span><span id="na_general">Général et langue</span></a>
+        <a class="nav-item" data-s="profiles"><span class="ni"></span><span id="na_profiles">Profils</span></a>
+        <a class="nav-item" data-s="keys"><span class="ni"></span><span id="na_keys">Raccourcis clavier</span></a>
+      </div>
+      <div class="nav-grp">
+        <div class="nav-grp-lbl" id="gl_protection">Protection</div>
+        <a class="nav-item" data-s="adblock"><span class="ni"></span><span id="na_adblock">Bloqueur</span></a>
+        <a class="nav-item" data-s="extensions"><span class="ni"></span><span id="na_extensions">Extensions</span></a>
+      </div>
+      <div class="nav-grp">
+        <div class="nav-grp-lbl" id="gl_advanced">Avancé</div>
+        <a class="nav-item" data-s="system"><span class="ni"></span><span id="na_system">Système et mémoire</span></a>
+        <a class="nav-item" data-s="css"><span class="ni"></span><span id="na_css">CSS personnalisé</span></a>
+      </div>
+    </div>
+    <div class="nav-grow"></div>
+    <div class="rail-foot" id="rail-foot"></div>
+  </nav>
+  <div class="content"><main id="main"></main></div>
 </div>
-<div id="saved">Enregistré</div>
+<div id="saved"><span id="saved-ic"></span><span id="saved-txt">Enregistré</span></div>
 <input type="file" id="file" accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" hidden>
 
 <script>
@@ -332,17 +572,43 @@ const send = (cmd, o = {}) => window.ipc.postMessage(JSON.stringify({ cmd, ...o 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const NAV_ICONS = {
+  appearance: 'palette', layout: 'side', home: 'home', palette: 'search',
+  general: 'globe', profiles: 'user', keys: 'keyboard',
+  adblock: 'shield', extensions: 'puzzle', system: 'sliders', css: 'code',
+};
+const SECTION_ALIAS = { behavior: ['general', 'sec-general-search'], language: ['general', 'sec-language'], data: ['system', 'sec-data'] };
+
 let D = null;
 let cfg = null;
-let section = (location.hash || '#appearance').slice(1);
+let section = 'appearance';
+let pendingScrollId = null;
 let recording = null;
 let saveTimer = null;
 let uploadTarget = null;
 let fontFilter = '';
 let fontAdvOpen = false;
-
+let keyFilter = '';
+let newProfColor = '#7ea6e0';
+let newProfIcon = 'user';
 let bgGeom = null;
 let curBlur = 0;
+
+function parseHash(h) {
+  const raw = (h || '#appearance').slice(1);
+  if (SECTION_ALIAS[raw]) return SECTION_ALIAS[raw];
+  return [raw || 'appearance', null];
+}
+[section, pendingScrollId] = parseHash(location.hash);
+
+$('#srch-ic').innerHTML = icon('search');
+$('#set-search-clr').innerHTML = icon('x');
+$('#saved-ic').innerHTML = icon('check');
+document.querySelectorAll('.nav-item').forEach((a) => {
+  const slot = a.querySelector('.ni');
+  if (slot) slot.innerHTML = icon(NAV_ICONS[a.dataset.s] || 'gear');
+});
+
 window.ferrumBgRect = (g) => {
   bgGeom = g;
   if (window.FerrumBg) FerrumBg.applyGeometry($('#bgwrap'), bgGeom, curBlur);
@@ -350,19 +616,43 @@ window.ferrumBgRect = (g) => {
 
 function applyNavI18n() {
   document.title = t('page.settings');
-  for (const k of ['appearance', 'layout', 'home', 'palette', 'behavior', 'language', 'profiles', 'keys', 'adblock', 'extensions', 'css', 'data']) {
-    const el = $('#na_' + k);
-    if (el) el.textContent = t('settings.nav_' + k);
+  for (const [id, key] of [
+    ['gl_interface', 'settings.grp_interface'],
+    ['gl_browsing', 'settings.grp_browsing'],
+    ['gl_protection', 'settings.grp_protection'],
+    ['gl_advanced', 'settings.grp_advanced'],
+    ['na_appearance', 'settings.nav_appearance'],
+    ['na_layout', 'settings.nav_layout'],
+    ['na_home', 'settings.nav_home'],
+    ['na_palette', 'settings.nav_palette'],
+    ['na_general', 'settings.nav_general'],
+    ['na_profiles', 'settings.nav_profiles'],
+    ['na_keys', 'settings.nav_keys'],
+    ['na_adblock', 'settings.nav_adblock'],
+    ['na_extensions', 'settings.nav_extensions'],
+    ['na_system', 'settings.nav_system'],
+    ['na_css', 'settings.nav_css'],
+  ]) {
+    const el = $('#' + id);
+    if (el) el.textContent = t(key);
   }
-  $('#saved').textContent = t('common.saved');
+  $('#set-search').placeholder = t('settings.search_ph');
+  $('#set-search-clr').title = t('settings.search_clear');
+  $('#saved-txt').textContent = t('common.saved');
 }
-function hexLum(hex) {
+
+function hexToRgb(hex) {
   const m = String(hex || '').trim().match(/^#([0-9a-f]{6}|[0-9a-f]{3})$/i);
   if (!m) return null;
   let h = m[1];
   if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function hexLum(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return null;
   const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
-  return 0.2126 * lin(parseInt(h.slice(0, 2), 16)) + 0.7152 * lin(parseInt(h.slice(2, 4), 16)) + 0.0722 * lin(parseInt(h.slice(4, 6), 16));
+  return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
 }
 function applyUiAccent(rawAccent, isLight) {
   const r = document.documentElement.style;
@@ -377,18 +667,18 @@ function applyUiAccent(rawAccent, isLight) {
 function syncScrollbarVars() {
   if (!cfg || !cfg.theme) return;
   const r = document.documentElement.style;
-  const t = cfg.theme;
-  const w = Math.max(0, Math.min(16, Number(t.scrollbar_width) ?? 8));
-  const rad = Math.max(0, Math.min(12, Number(t.scrollbar_radius) ?? 8));
-  const op = Math.max(0.05, Math.min(1, Number(t.scrollbar_opacity) ?? 0.22));
-  const hex = /^#[0-9a-f]{6}$/i.test(t.scrollbar_color || '') ? t.scrollbar_color : ( /^#[0-9a-f]{6}$/i.test(t.text || '') ? t.text : '#e4e4e4');
-  const cr = parseInt(hex.slice(1, 3), 16), cg = parseInt(hex.slice(3, 5), 16), cb = parseInt(hex.slice(5, 7), 16);
+  const th = cfg.theme;
+  const w = Math.max(0, Math.min(16, Number(th.scrollbar_width) ?? 8));
+  const rad = Math.max(0, Math.min(12, Number(th.scrollbar_radius) ?? 8));
+  const op = Math.max(0.05, Math.min(1, Number(th.scrollbar_opacity) ?? 0.22));
+  const rgb = hexToRgb(th.scrollbar_color) || hexToRgb(th.text) || [228, 228, 228];
   r.setProperty('--sbw', `${w}px`);
   r.setProperty('--sbr', `${rad}px`);
-  r.setProperty('--sb-thumb', `rgba(${cr},${cg},${cb},${op.toFixed(2)})`);
-  r.setProperty('--sb-thumb-hover', `rgba(${cr},${cg},${cb},${Math.min(1, op + 0.16).toFixed(2)})`);
-  r.setProperty('--sb-track', (t.scrollbar_track || '').trim() || 'transparent');
+  r.setProperty('--sb-thumb', `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${op.toFixed(2)})`);
+  r.setProperty('--sb-thumb-hover', `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.min(1, op + 0.16).toFixed(2)})`);
+  r.setProperty('--sb-track', (th.scrollbar_track || '').trim() || 'transparent');
 }
+
 window.ferrumHello = (d) => {
   if (d.i18n) { setI18n(d.i18n); applyNavI18n(); }
   const r = document.documentElement.style;
@@ -397,7 +687,7 @@ window.ferrumHello = (d) => {
   const eff = d.effective_settings_bg || (
     d.settings_same_background && d.newtab
       ? { background: d.newtab.background, dim: d.newtab.dim, blur: d.newtab.blur }
-      : { background: d.settings_background, dim: d.settings_dim, blur: 0 }
+      : { background: d.settings_background, dim: d.settings_dim, blur: d.settings_blur || 0 }
   );
   curBlur = Number(eff.blur) || 0;
   const wrap = $('#bgwrap');
@@ -412,6 +702,7 @@ window.ferrumHello = (d) => {
       value: eff.background,
       vidEl: vid,
       dim: eff.dim,
+      blur: curBlur,
       region: bgGeom && bgGeom.stitched ? { x: bgGeom.x, y: bgGeom.y, w: window.innerWidth, h: window.innerHeight, winW: bgGeom.win_w, winH: bgGeom.win_h } : null,
       onResult: ({ isLight }) => {
         document.body.classList.toggle('img-light', isLight);
@@ -424,6 +715,7 @@ window.ferrumHello = (d) => {
     applyUiAccent(d.theme['--accent'], d.theme['color-scheme'] === 'light');
   }
 };
+
 window.ferrumSettings = {
   load(d) {
     const first = !D;
@@ -433,21 +725,20 @@ window.ferrumSettings = {
       ? { background: d.config.newtab.background, dim: d.config.newtab.dim, blur: d.config.newtab.blur }
       : { background: d.config.settings_background, dim: d.config.settings_dim, blur: d.config.settings_blur || 0 };
     ferrumHello({ theme: d.theme, effective_settings_bg: eff });
-    const verEl = $('#ver');
-    verEl.textContent = `Ferrum ${d.version}\nChromium ${d.chromium}`;
-    verEl.style.whiteSpace = 'pre';
+    $('#bver').textContent = d.version;
+    const foot = $('#rail-foot');
+    foot.innerHTML = `<div>Chromium ${esc(d.chromium)}</div>`;
     if (d.update && d.update.state === 'available' && d.update.release) {
-      const b = document.createElement('a');
-      b.dataset.s = 'behavior';
-      b.className = 'ver-upd';
-      b.href = '#behavior';
-      b.textContent = `• v${d.update.release.version}`;
-      verEl.appendChild(document.createTextNode('\n'));
-      verEl.appendChild(b);
+      const a = document.createElement('a');
+      a.className = 'rail-upd';
+      a.href = '#general';
+      a.dataset.jump = 'general:sec-updates';
+      a.innerHTML = `${icon('download')}<span>v${esc(d.update.release.version)}</span>`;
+      foot.appendChild(a);
     }
     const editing = document.activeElement && document.activeElement.matches('input,textarea,select');
     cfg = structuredClone(d.config);
-    if (first || !editing || section === 'extensions' || section === 'adblock' || section === 'language' || section === 'behavior') render();
+    if (first || !editing || section === 'extensions' || section === 'adblock' || section === 'general') render();
   },
 };
 
@@ -463,32 +754,66 @@ function queueSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     send('settings_set', { config: cfg });
-    const s = $('#saved'); s.classList.add('show'); setTimeout(() => s.classList.remove('show'), 800);
-  }, 220);
+    const s = $('#saved'); s.classList.add('show'); setTimeout(() => s.classList.remove('show'), 900);
+  }, 200);
 }
 
-// ----- composants -----
+// ----- composants UI -----
+const fmtVal = (v, unit) => (unit === '%' ? Math.round(v * 100) + '%' : v + unit);
+const toHex = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#000000');
 const help = (h) => (h ? `<small>${h}</small>` : '');
-const sw = (path, label, h = '') => `<div class="f"><label>${label}${help(h)}</label>
+const pageHead = (title, desc, acts = '') => `<div class="page-head"><div><h1>${esc(title)}</h1>${desc ? `<p>${esc(desc)}</p>` : ''}</div>${acts ? `<div class="page-head-acts">${acts}</div>` : ''}</div>`;
+const sec = (id, title, body, sub = '') => `<section class="sec" ${id ? `id="${esc(id)}"` : ''}><div class="sec-head"><div><h2 class="sec-title">${esc(title)}</h2>${sub ? `<p class="sec-sub">${esc(sub)}</p>` : ''}</div></div>${body}</section>`;
+const card = (inner, extraCls = '') => `<div class="card${extraCls ? ' ' + extraCls : ''}">${inner}</div>`;
+const sw = (path, label, h = '') => `<div class="row"><label>${label}${help(h)}</label>
   <label class="switch"><input type="checkbox" data-bind="${path}" data-type="bool" ${get(path) ? 'checked' : ''}><span></span></label></div>`;
-const text = (path, label, h = '', ph = '') => `<div class="f"><label>${label}${help(h)}</label>
+const text = (path, label, h = '', ph = '') => `<div class="row"><label>${label}${help(h)}</label>
   <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${esc(ph)}"></div>`;
-const range = (path, label, min, max, step = 1, unit = 'px', h = '') => `<div class="f"><label>${label}${help(h)}</label>
-  <input type="range" min="${min}" max="${max}" step="${step}" data-bind="${path}" data-type="num" data-unit="${unit}" value="${get(path)}">
-  <span class="val" data-val="${path}">${fmtVal(get(path), unit)}</span></div>`;
-const select = (path, label, opts, h = '') => `<div class="f"><label>${label}${help(h)}</label>
-  <select data-bind="${path}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${get(path) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
-const num = (path, label, h = '') => `<div class="f"><label>${label}${help(h)}</label>
+const range = (path, label, min, max, step = 1, unit = 'px', h = '') => `<div class="row"><label>${label}${help(h)}</label>
+  <div class="ctl"><input type="range" min="${min}" max="${max}" step="${step}" data-bind="${path}" data-type="num" data-unit="${unit}" value="${get(path)}">
+  <span class="val" data-val="${path}">${fmtVal(get(path), unit)}</span></div></div>`;
+const select = (path, label, opts, h = '') => `<div class="row"><label>${label}${help(h)}</label>
+  <select data-bind="${path}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(get(path)) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+const num = (path, label, h = '') => `<div class="row"><label>${label}${help(h)}</label>
   <input type="number" min="0" data-bind="${path}" data-type="num" value="${get(path)}"></div>`;
-const color = (path, label, clearable = false) => `<div class="f"><label>${label}</label><div class="ctl">
-  <input type="color" data-bind="${path}" value="${esc(toHex(get(path)))}"><input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${clearable ? 'auto' : ''}">
-  ${clearable ? `<button class="btn" data-clear="${path}" title="${esc(t('settings.bg_clear'))}">${icon('x')}</button>` : ''}</div></div>`;
-const image = (path, label, target, h = '') => `<div class="f"><label>${label}${help(h)}</label><div class="ctl">
-  <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${esc(t('settings.bg_ph'))}" style="width:220px">
-  <button class="btn" data-upload="${target}" title="${esc(t('settings.bg_pick'))}">${icon('image')}</button>
-  <button class="btn" data-clear="${path}" title="${esc(t('settings.bg_clear'))}">${icon('x')}</button></div></div>`;
-function fmtVal(v, unit) { return unit === '%' ? Math.round(v * 100) + '%' : v + unit; }
-function toHex(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : '#000000'; }
+const seg = (path, label, opts, h = '') => `<div class="row"><label>${label}${help(h)}</label>
+  <div class="seg">${opts.map(([v, l]) => `<button type="button" class="${String(get(path)) === String(v) ? 'on' : ''}" data-setval="${path}" data-val="${esc(v)}">${esc(l)}</button>`).join('')}</div></div>`;
+const colorCell = (path, label, clearable = false) => `<div class="color-cell"><label>${label}</label><div class="ctl">
+  <input type="color" data-bind="${path}" value="${esc(toHex(get(path)))}">
+  <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${clearable ? 'auto' : ''}">
+  ${clearable ? `<button type="button" class="icon-btn" data-clear="${path}" title="${esc(t('settings.bg_clear'))}">${icon('x')}</button>` : ''}</div></div>`;
+const image = (path, label, target, h = '') => `<div class="row"><label>${label}${help(h)}</label><div class="ctl">
+  <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${esc(t('settings.bg_ph'))}" style="width:210px">
+  <button type="button" class="icon-btn" data-upload="${target}" title="${esc(t('settings.bg_pick'))}">${icon('image')}</button>
+  <button type="button" class="icon-btn" data-clear="${path}" title="${esc(t('settings.bg_clear'))}">${icon('x')}</button></div></div>`;
+
+const SEARCH = [
+  ['DuckDuckGo', 'https://duckduckgo.com/?q=%s'], ['Google', 'https://www.google.com/search?q=%s'],
+  ['Brave Search', 'https://search.brave.com/search?q=%s'], ['Startpage', 'https://www.startpage.com/do/search?q=%s'],
+  ['Qwant', 'https://www.qwant.com/?q=%s'], ['Ecosia', 'https://www.ecosia.org/search?q=%s'],
+  ['Bing', 'https://www.bing.com/search?q=%s'], ['Kagi', 'https://kagi.com/search?q=%s'],
+];
+const EXTRA_LISTS = [
+  ['Bannières cookies', 'https://secure.fanboy.co.nz/fanboy-cookiemonster.txt'],
+  ['Nuisances (Fanboy)', 'https://secure.fanboy.co.nz/fanboy-annoyance.txt'],
+  ['Nuisances uBO', 'https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt'],
+  ['Boutons sociaux', 'https://easylist-downloads.adblockplus.org/fanboy-social.txt'],
+  ['Anti-anti-adblock', 'https://easylist-downloads.adblockplus.org/antiadblockfilters.txt'],
+];
+const P_COLORS = ['#7ea6e0', '#6cb6c9', '#9cb88a', '#d9b86a', '#d98b6a', '#d47a8b', '#a78bfa', '#8a8a8a'];
+const SEP_PRESETS = ['—', '·', '•', '/', '|', '›', ''];
+
+const DENSITY_PRESETS = {
+  compact: { tab_height: 26, toolbar_height: 30, gap: 4 },
+  normal: { tab_height: 32, toolbar_height: 36, gap: 6 },
+  comfortable: { tab_height: 38, toolbar_height: 42, gap: 10 },
+};
+function curDensity() {
+  if (cfg.theme.tab_height <= 27 && cfg.theme.toolbar_height <= 32) return 'compact';
+  if (cfg.theme.tab_height >= 37 && cfg.theme.toolbar_height >= 40) return 'comfortable';
+  return 'normal';
+}
+
 function previewGreeting(tpl) {
   if (!tpl) return '';
   const now = new Date();
@@ -535,6 +860,7 @@ function previewGreeting(tpl) {
   };
   return tpl.replace(/\\n/g, '\n').replace(/\{([^{}]+)\}/g, (_, raw) => replace(raw));
 }
+
 function primaryFontName(fam) {
   const first = String(fam || '').split(',')[0] || '';
   return first.trim().replace(/^["']|["']$/g, '');
@@ -550,43 +876,59 @@ function renderFontListHTML() {
       <span class="fn">${esc(f)}</span><span class="fs">AaBbCc 123</span>
     </button>`).join('');
 }
+
 function renderPalettePreviewHTML() {
   const pc = cfg.palette || {};
-  const lum = pc.bg ? hexLum(pc.bg) : null;
-  const txt = lum != null ? (lum > 0.32 ? '#111318' : '#f5f7fa') : '';
-  const mut = lum != null ? (lum > 0.32 ? '#3d4554' : '#b7c0cf') : '';
+  const baseBg = (pc.bg || '').trim() || cfg.theme.surface || '#1d1d1d';
+  let bgEff = baseBg;
+  if (pc.transparent) {
+    const rgb = hexToRgb(baseBg) || [29, 29, 29];
+    const op = Math.max(0.08, Math.min(1, Number(pc.bg_opacity ?? 0.78)));
+    bgEff = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${op.toFixed(2)})`;
+  }
+  const blurCss = pc.transparent && pc.blur !== false ? 'blur(18px) saturate(1.25)' : 'none';
+  const tc = (pc.text_color || '').trim();
+  const lum = hexLum(baseBg);
+  const txt = tc || (pc.bg && lum != null ? (lum > 0.32 ? '#111318' : '#f5f7fa') : '');
+  const mut = tc ? `color-mix(in srgb, ${tc} 64%, transparent)` : (pc.bg && lum != null ? (lum > 0.32 ? '#3d4554' : '#b7c0cf') : '');
+  const rawSep = pc.url_separator != null ? String(pc.url_separator) : '—';
+  const sep = rawSep.trim();
   const st = [
-    `--pp-w:${Math.min(580, Math.round((pc.width || 720) * 0.72))}px`,
+    `--pp-w:${Math.min(580, Math.round((pc.width || 720) * 0.76))}px`,
     `--pp-r:${pc.radius ?? 10}px`,
+    `--pp-bw:${Math.max(0, Math.min(3, Number(pc.border_width ?? 1)))}px`,
     `--pp-fs:${pc.font_size ?? 15}px`,
-    pc.bg ? `--pp-bg:${esc(pc.bg)}` : '',
+    `--pp-url-fs:${pc.url_size ?? 12}px`,
+    `--pp-bg:${esc(bgEff)}`,
+    `--pp-blur:${blurCss}`,
     pc.border_color ? `--pp-border:${esc(pc.border_color)}` : '',
     pc.accent ? `--pp-acc:${esc(pc.accent)}` : '',
-    txt ? `--pp-text:${txt}` : '',
+    pc.icon_color ? `--pp-ic:${esc(pc.icon_color)}` : '',
+    pc.url_color ? `--pp-url:${esc(pc.url_color)}` : '',
+    txt ? `--pp-text:${esc(txt)}` : '',
     mut ? `--pp-muted:${mut}` : '',
   ].filter(Boolean).join(';');
-  const cls = ['pal-pv', pc.compact ? 'compact' : '', pc.show_icons === false ? 'no-ic' : '', pc.show_urls === false ? 'no-url' : '', pc.show_hints === false ? 'no-hint' : ''].filter(Boolean).join(' ');
+  const cls = [
+    'pal-pv',
+    pc.compact ? 'compact' : '',
+    pc.show_icons === false ? 'no-ic' : '',
+    pc.show_urls === false ? 'no-url' : '',
+    pc.show_hints === false ? 'no-hint' : '',
+    !pc.show_mode_badge ? 'no-mode' : '',
+    pc.show_search_icon === false ? 'no-sic' : '',
+    pc.show_group_headers === false ? 'no-grp' : '',
+    pc.url_layout === 'below' ? 'url-below' : '',
+  ].filter(Boolean).join(' ');
   const ph = pc.placeholder || t('palette.placeholder');
+  const sepEl = sep ? `<span class="psep">${esc(sep)}</span>` : '';
   return `<div class="${cls}" style="${st}">
-    <div class="pal-pv-bar">${icon('search')}<span>${esc(ph)}</span></div>
-    <div class="pal-pv-it sel"><span class="pic">${icon('globe')}</span><span>Ferrum</span><span class="pt2">— https://github.com/lirysm/ferrum</span><span class="phint">${esc(t('palette.switch'))}</span></div>
-    <div class="pal-pv-it"><span class="pic">${icon('bookmark_fill')}</span><span>Wikipédia</span><span class="pt2">— https://fr.wikipedia.org</span><span class="phint">Ctrl+Shift+O</span></div>
-  </div>`;
+    <div class="pal-pv-bar"><span class="psic">${icon('search')}</span><span class="pph">${esc(ph)}</span><span class="pmode">${esc(t('palette.mode_new'))}</span></div>
+    <div class="pal-pv-grp">${esc(t('palette.group_tabs'))}</div>
+    <div class="pal-pv-it sel"><span class="pic">${icon('globe')}</span><span class="pitxt"><span class="pt1">Ferrum — GitHub</span>${sepEl}<span class="pt2">https://github.com/lirysm/ferrum</span></span><span class="phint">${esc(t('palette.switch'))}</span></div>
+    <div class="pal-pv-it"><span class="pic">${icon('bookmark_fill')}</span><span class="pitxt"><span class="pt1">Wikipédia</span>${sepEl}<span class="pt2">https://fr.wikipedia.org</span></span><span class="phint">Ctrl+Shift+O</span></div>
+  </div>
+  <div class="pal-stage-note">${esc(t('settings.pal_bg_stage_note'))}</div>`;
 }
-
-const SEARCH = [
-  ['DuckDuckGo', 'https://duckduckgo.com/?q=%s'], ['Google', 'https://www.google.com/search?q=%s'],
-  ['Brave Search', 'https://search.brave.com/search?q=%s'], ['Startpage', 'https://www.startpage.com/do/search?q=%s'],
-  ['Qwant', 'https://www.qwant.com/?q=%s'], ['Ecosia', 'https://www.ecosia.org/search?q=%s'],
-  ['Bing', 'https://www.bing.com/search?q=%s'], ['Kagi', 'https://kagi.com/search?q=%s'],
-];
-const EXTRA_LISTS = [
-  ['Bannières cookies', 'https://secure.fanboy.co.nz/fanboy-cookiemonster.txt'],
-  ['Nuisances (Fanboy)', 'https://secure.fanboy.co.nz/fanboy-annoyance.txt'],
-  ['Nuisances uBO', 'https://ublockorigin.github.io/uAssets/filters/annoyances-others.txt'],
-  ['Boutons sociaux', 'https://easylist-downloads.adblockplus.org/fanboy-social.txt'],
-  ['Anti-anti-adblock', 'https://easylist-downloads.adblockplus.org/antiadblockfilters.txt'],
-];
 
 function miniWin(theme, opts = {}) {
   const cls = [
@@ -602,202 +944,213 @@ function miniWin(theme, opts = {}) {
     <div class="mp"><div class="mbar"><span class="mdot"></span><span class="murl"></span></div><div class="mbody"><div class="mln short"></div><div class="mln"></div><div class="mln" style="width:76%"></div></div></div>
   </div>`;
 }
-function curDensity() {
-  if (cfg.theme.tab_height <= 27 && cfg.theme.toolbar_height <= 32) return 'compact';
-  if (cfg.theme.tab_height >= 37 && cfg.theme.toolbar_height >= 40) return 'comfortable';
-  return 'normal';
-}
-const DENSITY_PRESETS = {
-  compact: { tab_height: 26, toolbar_height: 30, gap: 4 },
-  normal: { tab_height: 32, toolbar_height: 36, gap: 6 },
-  comfortable: { tab_height: 38, toolbar_height: 42, gap: 10 },
-};
 
-// ----- sections -----
+function keyCategory(id) {
+  if (/^(new_tab|close_tab|reopen_closed|next_tab|prev_tab|duplicate_tab|pin_tab|sleep_tab|tab_)/.test(id)) return 'tabs';
+  if (/^(palette|command_palette|copy_url|reload|hard_reload|back|forward|home|bookmark|bookmarks|history)/.test(id)) return 'nav';
+  if (/^(split_|pane_|cycle_layout)/.test(id)) return 'split';
+  if (/^(toggle_sidebar|sidebar_hide|toggle_compact|toggle_bookmarks_bar|fullscreen|new_folder)/.test(id)) return 'ui';
+  if (/^(new_private_window|toggle_adblock_site|extensions|settings|devtools|quit)/.test(id)) return 'tools';
+  return 'other';
+}
+
+// ----- Index de recherche globale -----
+const SEARCH_INDEX = () => [
+  ['appearance', 'sec-themes', t('settings.presets'), 'thème palette graphite encre mousse sable craie noir theme preset color'],
+  ['appearance', 'sec-colors', t('settings.colors'), 'accent fond texte bordure couleur mode sombre clair dark light'],
+  ['appearance', 'sec-bgs', t('settings.bgs'), 'image fond wallpaper gif mp4 video flou blur assombrissement dim raccord stitched'],
+  ['appearance', 'sec-shapes', t('settings.shapes'), 'arrondi radius marge gap bordure taille police font windows'],
+  ['appearance', 'sec-scrollbar', t('settings.sb_sec'), 'scrollbar barre défilement épaisseur pilule fine masquée rail'],
+  ['layout', 'sec-sb-pos', t('settings.lay_pos'), 'gauche droite haut verticale horizontale position sidebar'],
+  ['layout', 'sec-sb-mode', t('settings.lay_mode'), 'complète icônes masquée survol hover overlay superposer'],
+  ['layout', 'sec-sb-style', t('settings.density'), 'compacte normale confortable densité hauteur style onglet trait contour'],
+  ['layout', 'sec-split', t('settings.split_title'), 'vue fractionnée split colonnes lignes grille'],
+  ['layout', 'sec-toolbars', t('settings.toolbars'), 'barre adresse favoris compact devtools ancrage'],
+  ['home', 'sec-home-bg', t('settings.home_bg_sec'), 'accueil fond wallpaper dim blur flou paramètres'],
+  ['home', 'sec-home-clock', t('settings.home_clock_sec'), 'horloge analogique numérique trotteuse secondes date bienvenue variables greeting'],
+  ['home', 'sec-home-place', t('settings.home_place_sec'), 'alignement placement largeur ordre blocs widgets colonnes'],
+  ['home', 'sec-home-widgets', t('settings.home_widgets_sec'), 'calendrier lecteur média stats notes bloc-notes html widget'],
+  ['home', 'sec-home-dial', t('settings.sd_sec'), 'raccourcis rapides speed dial liens url'],
+  ['palette', 'sec-pal-glass', t('settings.pal_glass_sec'), 'transparent transparence flou blur acrylic verre opacité ctrl+t popup'],
+  ['palette', 'sec-pal-pos', t('settings.pal_pos'), 'position largeur hauteur arrondi bordure taille texte popup'],
+  ['palette', 'sec-pal-colors', t('settings.pal_colors_sec'), 'couleurs icônes url texte bordure accent fond popup'],
+  ['palette', 'sec-pal-url', t('settings.pal_url_sec'), 'séparateur url taille ligne dessous titre'],
+  ['palette', 'sec-pal-display', t('settings.pal_display'), 'nouvel onglet étiquette mode loupe groupes compact icônes raccourcis sources'],
+  ['general', 'sec-general-search', t('settings.beh_search'), 'moteur recherche google duckduckgo brave qwant startup démarrage session'],
+  ['general', 'sec-language', t('settings.lang_title'), 'langue français english traduction crowdin weblate i18n'],
+  ['general', 'sec-updates', t('settings.upd_title'), 'mise à jour update github release'],
+  ['profiles', 'sec-profiles', t('settings.prof_title'), 'profil travail perso couleur icône fenêtre'],
+  ['keys', 'sec-keys', t('settings.keys_title'), 'raccourcis clavier touches ctrl alt shift'],
+  ['adblock', 'sec-adblock', t('settings.ab_title'), 'bloqueur publicité adblock listes règles exceptions'],
+  ['extensions', 'sec-extensions', t('settings.ext_title'), 'extensions chrome web store ublock privacy badger'],
+  ['system', 'sec-gpu', t('settings.beh_gpu'), 'carte graphique gpu performance économie énergie'],
+  ['system', 'sec-engine', t('settings.sys_engine_sec'), 'chromium user-agent défilement sombre arguments'],
+  ['system', 'sec-data', t('settings.data_manage_sec'), 'ram mémoire veille historique cookies cache profil réinitialiser'],
+  ['css', 'sec-css', t('settings.css_title'), 'css userchrome usercontent personnalisé style guide'],
+];
+
+// ----- Sections -----
 const S = {
   appearance: () => {
     const def = D.presets[0] || cfg.theme;
     return `
-    <h1>${esc(t('settings.app_title'))}</h1>
-    <p class="fdesc">${esc(t('settings.app_intro'))}</p>
-    <div class="compare">
-      <div class="cmp-card"><div class="clabel"><span>${esc(t('settings.before_label'))}</span><span>${esc(def.name)}</span></div>${miniWin(def, { pos: 'left', mode: 'full', sbStyle: 'flat', tabStyle: 'fill' })}</div>
-      <div class="cmp-card"><div class="clabel"><span>${esc(t('settings.after_label'))}</span><span>${esc(cfg.theme.name)}</span></div><div id="live-preview">${miniWin(cfg.theme)}</div></div>
-    </div>
-    <h2>${esc(t('settings.presets'))}</h2>
-    <p class="fdesc">${esc(t('settings.presets_desc'))}</p>
-    <div class="presets">${D.presets.map((p, i) => `
-      <button class="preset ${p.name === cfg.theme.name ? 'on' : ''}" data-preset="${i}"><i style="background:${esc(p.bg)}"><b style="background:${esc(p.accent)}"></b></i>${esc(p.name)}</button>`).join('')}</div>
-    <h2>${esc(t('settings.colors'))}</h2>
-    <div class="colors">${color('theme.accent', esc(t('settings.c_accent')))}${color('theme.bg', esc(t('settings.c_bg')))}${color('theme.surface', esc(t('settings.c_surface')))}${color('theme.surface_hover', esc(t('settings.c_hover')))}
-      ${color('theme.text', esc(t('settings.c_text')))}${color('theme.text_muted', esc(t('settings.c_muted')))}${color('theme.border', esc(t('settings.c_border')))}</div>
-    ${select('theme.mode', esc(t('settings.mode')), [['dark', t('settings.mode_dark')], ['light', t('settings.mode_light')]], esc(t('settings.mode_desc')))}
-    <h2>${esc(t('settings.bgs'))}</h2>
-    <p class="fdesc">${esc(t('settings.bg_animated_hint'))}</p>
-    ${image('newtab.background', esc(t('settings.home_bg')), 'newtab', esc(t('settings.home_bg_desc')))}
-    ${range('newtab.dim', esc(t('settings.home_dim')), 0, 0.9, 0.05, '%', esc(t('settings.home_dim_desc')))}
-    ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
-    ${sw('settings_same_background', esc(t('settings.bg_same_settings')), esc(t('settings.bg_same_settings_desc')))}
-    ${sw('link_sidebar_background', esc(t('settings.bg_link_sidebar')), esc(t('settings.bg_link_sidebar_desc')))}
-    ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc'))) + range('settings_blur', esc(t('settings.bg_blur')), 0, 30, 1, 'px', esc(t('settings.bg_blur_desc')))}
-    ${cfg.link_sidebar_background ? '' : image('theme.bg_image', esc(t('settings.bg_ui')), 'ui', esc(t('settings.bg_ui_desc')))}
-    <h2>${esc(t('settings.shapes'))}</h2>
-    ${range('theme.radius', esc(t('settings.radius')), 0, 16, 1, 'px', esc(t('settings.radius_desc')))}
-    ${range('theme.gap', esc(t('settings.gap')), 0, 20, 1, 'px', esc(t('settings.gap_desc')))}
-    ${range('theme.pane_border', esc(t('settings.pane_border')), 0, 3, 1, 'px', esc(t('settings.pane_border_desc')))}
-    ${range('theme.font_size', esc(t('settings.font_size')), 11, 16, 1, 'px', esc(t('settings.font_size_desc')))}
-    <div class="f col">
-      <label>${esc(t('settings.font_family'))}<small>${esc(t('settings.font_picker_desc', { count: String((D.system_fonts || []).length) }))}</small></label>
-      <div class="font-picker">
-        <div class="font-head">
-          <input type="search" id="font-search" value="${esc(fontFilter)}" placeholder="${esc(t('settings.font_search_ph'))}">
-          <button type="button" class="btn" data-do="font_default">${esc(t('settings.font_reset'))}</button>
-          <button type="button" class="btn" data-do="font_adv">${esc(t('settings.font_advanced'))}</button>
-        </div>
-        <div class="font-list" id="font-list">${renderFontListHTML()}</div>
-        ${fontAdvOpen ? `<input type="text" data-bind="theme.font_family" value="${esc(get('theme.font_family'))}" placeholder="Segoe UI, system-ui">` : `<small style="color:var(--text-muted)">${esc(t('settings.font_current', { font: primaryFontName(cfg.theme.font_family) || cfg.theme.font_family }))}</small>`}
+    ${pageHead(t('settings.app_title'), t('settings.app_intro'))}
+    ${sec('sec-themes', t('settings.presets'), card(`<div class="card-pad" style="display:flex;flex-direction:column;gap:14px">
+      <div class="compare">
+        <div class="cmp-card"><div class="clabel"><span>${esc(t('settings.before_label'))}</span><span>${esc(def.name)}</span></div>${miniWin(def, { pos: 'left', mode: 'full', sbStyle: 'flat', tabStyle: 'fill' })}</div>
+        <div class="cmp-card"><div class="clabel"><span>${esc(t('settings.after_label'))}</span><span>${esc(cfg.theme.name)}</span></div><div id="live-preview">${miniWin(cfg.theme)}</div></div>
       </div>
-    </div>
-    <h2>${esc(t('settings.sb_sec'))}</h2>
-    <p class="fdesc">${esc(t('settings.sb_sec_desc'))}</p>
-    <div class="presets">
-      <button type="button" class="preset" data-sbpreset="std">${esc(t('settings.sb_p_std'))}</button>
-      <button type="button" class="preset" data-sbpreset="thin">${esc(t('settings.sb_p_thin'))}</button>
-      <button type="button" class="preset" data-sbpreset="pill">${esc(t('settings.sb_p_pill'))}</button>
-      <button type="button" class="preset" data-sbpreset="hide">${esc(t('settings.sb_p_hide'))}</button>
-    </div>
-    ${range('theme.scrollbar_width', esc(t('settings.sb_w')), 0, 16, 1, 'px', esc(t('settings.sb_w_desc')))}
-    ${range('theme.scrollbar_radius', esc(t('settings.sb_r')), 0, 12, 1, 'px', esc(t('settings.sb_r_desc')))}
-    ${range('theme.scrollbar_opacity', esc(t('settings.sb_op')), 0.05, 1, 0.05, '%', esc(t('settings.sb_op_desc')))}
-    <div class="colors">${color('theme.scrollbar_color', esc(t('settings.sb_col')), true)}${color('theme.scrollbar_track', esc(t('settings.sb_trk')), true)}</div>
-    ${sw('theme.scrollbar_web', esc(t('settings.sb_web')), esc(t('settings.sb_web_desc')))}
-    <div class="sb-preview">${Array.from({ length: 10 }, (_, i) => `<div>${esc(t('settings.sb_sample_line', { n: String(i + 1) }))}</div>`).join('')}</div>`;
+      <div class="themes-grid">${D.presets.map((p, i) => `
+        <button type="button" class="theme-tile ${p.name === cfg.theme.name ? 'on' : ''}" data-preset="${i}">
+          <div class="theme-sw"><span style="background:${esc(p.bg)}"></span><span style="background:${esc(p.surface)}"></span><span style="background:${esc(p.accent)}"></span></div>
+          <div class="theme-name"><span>${esc(p.name)}</span>${p.name === cfg.theme.name ? icon('check') : ''}</div>
+        </button>`).join('')}</div>
+    </div>`), t('settings.presets_desc'))}
+    ${sec('sec-colors', t('settings.colors'), card(`
+      <div class="colors-grid">
+        ${colorCell('theme.accent', esc(t('settings.c_accent')))}
+        ${colorCell('theme.bg', esc(t('settings.c_bg')))}
+        ${colorCell('theme.surface', esc(t('settings.c_surface')))}
+        ${colorCell('theme.surface_hover', esc(t('settings.c_hover')))}
+        ${colorCell('theme.text', esc(t('settings.c_text')))}
+        ${colorCell('theme.text_muted', esc(t('settings.c_muted')))}
+        ${colorCell('theme.border', esc(t('settings.c_border')))}
+      </div>
+      ${seg('theme.mode', esc(t('settings.mode')), [['dark', t('settings.mode_dark')], ['light', t('settings.mode_light')]], esc(t('settings.mode_desc')))}
+    `))}
+    ${sec('sec-bgs', t('settings.bgs'), card(`
+      ${image('newtab.background', esc(t('settings.home_bg')), 'newtab', esc(t('settings.home_bg_desc')))}
+      ${range('newtab.dim', esc(t('settings.home_dim')), 0, 0.9, 0.05, '%', esc(t('settings.home_dim_desc')))}
+      ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
+      ${sw('settings_same_background', esc(t('settings.bg_same_settings')), esc(t('settings.bg_same_settings_desc')))}
+      ${sw('link_sidebar_background', esc(t('settings.bg_link_sidebar')), esc(t('settings.bg_link_sidebar_desc')))}
+      ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc'))) + range('settings_blur', esc(t('settings.bg_blur')), 0, 30, 1, 'px', esc(t('settings.bg_blur_desc')))}
+      ${cfg.link_sidebar_background ? '' : image('theme.bg_image', esc(t('settings.bg_ui')), 'ui', esc(t('settings.bg_ui_desc')))}
+    `), t('settings.bg_animated_hint'))}
+    ${sec('sec-shapes', t('settings.shapes'), card(`
+      ${range('theme.radius', esc(t('settings.radius')), 0, 16, 1, 'px', esc(t('settings.radius_desc')))}
+      ${range('theme.gap', esc(t('settings.gap')), 0, 20, 1, 'px', esc(t('settings.gap_desc')))}
+      ${range('theme.pane_border', esc(t('settings.pane_border')), 0, 3, 1, 'px', esc(t('settings.pane_border_desc')))}
+      ${range('theme.font_size', esc(t('settings.font_size')), 11, 16, 1, 'px', esc(t('settings.font_size_desc')))}
+      <div class="row col">
+        <label>${esc(t('settings.font_family'))}<small>${esc(t('settings.font_picker_desc', { count: String((D.system_fonts || []).length) }))}</small></label>
+        <div class="font-picker">
+          <div class="font-head">
+            <input type="search" id="font-search" value="${esc(fontFilter)}" placeholder="${esc(t('settings.font_search_ph'))}">
+            <button type="button" class="btn" data-do="font_default">${esc(t('settings.font_reset'))}</button>
+            <button type="button" class="btn" data-do="font_adv">${esc(t('settings.font_advanced'))}</button>
+          </div>
+          <div class="font-list" id="font-list">${renderFontListHTML()}</div>
+          ${fontAdvOpen ? `<input type="text" data-bind="theme.font_family" value="${esc(get('theme.font_family'))}" placeholder="Segoe UI, system-ui">` : `<small class="note">${esc(t('settings.font_current', { font: primaryFontName(cfg.theme.font_family) || cfg.theme.font_family }))}</small>`}
+        </div>
+      </div>
+    `))}
+    ${sec('sec-scrollbar', t('settings.sb_sec'), card(`
+      <div class="row">
+        <div class="sep-presets">
+          <button type="button" class="sep-btn" data-sbpreset="std">${esc(t('settings.sb_p_std'))}</button>
+          <button type="button" class="sep-btn" data-sbpreset="thin">${esc(t('settings.sb_p_thin'))}</button>
+          <button type="button" class="sep-btn" data-sbpreset="pill">${esc(t('settings.sb_p_pill'))}</button>
+          <button type="button" class="sep-btn" data-sbpreset="hide">${esc(t('settings.sb_p_hide'))}</button>
+        </div>
+      </div>
+      ${range('theme.scrollbar_width', esc(t('settings.sb_w')), 0, 16, 1, 'px', esc(t('settings.sb_w_desc')))}
+      ${range('theme.scrollbar_radius', esc(t('settings.sb_r')), 0, 12, 1, 'px', esc(t('settings.sb_r_desc')))}
+      ${range('theme.scrollbar_opacity', esc(t('settings.sb_op')), 0.05, 1, 0.05, '%', esc(t('settings.sb_op_desc')))}
+      <div class="colors-grid">${colorCell('theme.scrollbar_color', esc(t('settings.sb_col')), true)}${colorCell('theme.scrollbar_track', esc(t('settings.sb_trk')), true)}</div>
+      ${sw('theme.scrollbar_web', esc(t('settings.sb_web')), esc(t('settings.sb_web_desc')))}
+      <div class="row col"><div class="sb-preview">${Array.from({ length: 10 }, (_, i) => `<div>${esc(t('settings.sb_sample_line', { n: String(i + 1) }))}</div>`).join('')}</div></div>
+    `), t('settings.sb_sec_desc'))}`;
   },
+
   layout: () => {
     const den = curDensity();
     return `
-    <h1>${esc(t('settings.lay_title'))}</h1>
-    <h2>${esc(t('settings.lay_pos'))}</h2>
-    <p class="fdesc">${esc(t('settings.lay_pos_desc'))}</p>
-    <div class="cards">
-      <button class="pcard ${cfg.theme.sidebar_position === 'left' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="left">
+    ${pageHead(t('settings.lay_title'), t('settings.lay_desc'))}
+    ${sec('sec-sb-pos', t('settings.lay_pos'), card(`<div class="card-pad"><div class="tile-grid">
+      <button type="button" class="pcard ${cfg.theme.sidebar_position === 'left' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="left">
         <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
         <strong>${esc(t('settings.pos_left'))}</strong><small>${esc(t('settings.pos_left_d'))}</small>
       </button>
-      <button class="pcard ${cfg.theme.sidebar_position === 'right' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="right">
+      <button type="button" class="pcard ${cfg.theme.sidebar_position === 'right' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="right">
         <div class="schem r"><div class="s-sb"></div><div class="s-main"></div></div>
         <strong>${esc(t('settings.pos_right'))}</strong><small>${esc(t('settings.pos_right_d'))}</small>
       </button>
-      <button class="pcard ${cfg.theme.sidebar_position === 'top' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="top">
+      <button type="button" class="pcard ${cfg.theme.sidebar_position === 'top' ? 'on' : ''}" data-setval="theme.sidebar_position" data-val="top">
         <div class="schem col"><div class="s-sb top"></div><div class="s-main"></div></div>
         <strong>${esc(t('settings.pos_top'))}</strong><small>${esc(t('settings.pos_top_d'))}</small>
       </button>
-    </div>
-    <h2>${esc(t('settings.lay_mode'))}</h2>
-    <div class="cards">
-      <button class="pcard ${cfg.sidebar_mode === 'full' ? 'on' : ''}" data-setval="sidebar_mode" data-val="full">
-        <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
-        <strong>${esc(t('settings.mode_full'))}</strong><small>${esc(t('settings.mode_full_d'))}</small>
-      </button>
-      <button class="pcard ${cfg.sidebar_mode === 'icons' ? 'on' : ''}" data-setval="sidebar_mode" data-val="icons">
-        <div class="schem"><div class="s-sb ic"></div><div class="s-main"></div></div>
-        <strong>${esc(t('settings.mode_icons'))}</strong><small>${esc(t('settings.mode_icons_d'))}</small>
-      </button>
-      <button class="pcard ${cfg.sidebar_mode === 'hidden' ? 'on' : ''}" data-setval="sidebar_mode" data-val="hidden">
-        <div class="schem"><div class="s-main"></div></div>
-        <strong>${esc(t('settings.mode_hidden'))}</strong><small>${esc(t('settings.mode_hidden_d'))}</small>
-      </button>
-    </div>
-    <h2>${esc(t('settings.hover_behavior'))}</h2>
-    <p class="fdesc">${esc(t('settings.hover_behavior_desc'))}</p>
-    <div class="cards">
-      <button class="pcard ${cfg.sidebar_hover_overlay !== false ? 'on' : ''}" data-setval="sidebar_hover_overlay" data-val="true">
-        <div class="schem" style="position:relative"><div class="s-main"></div><div class="s-sb" style="position:absolute;left:4px;top:4px;bottom:4px;width:24px;opacity:.92;box-shadow:2px 0 8px rgba(0,0,0,.35)"></div></div>
-        <strong>${esc(t('settings.hover_overlay'))}</strong><small>${esc(t('settings.hover_overlay_d'))}</small>
-      </button>
-      <button class="pcard ${cfg.sidebar_hover_overlay === false ? 'on' : ''}" data-setval="sidebar_hover_overlay" data-val="false">
-        <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
-        <strong>${esc(t('settings.hover_push'))}</strong><small>${esc(t('settings.hover_push_d'))}</small>
-      </button>
-    </div>
-    <h2>${esc(t('settings.density'))}</h2>
-    <div class="cards">
-      <button class="pcard ${den === 'compact' ? 'on' : ''}" data-density="compact">
-        <div class="schem"><div class="s-main" style="gap:2px"><div class="s-row" style="height:4px"></div><div class="s-row act" style="height:4px"></div><div class="s-row" style="height:4px"></div><div class="s-row" style="height:4px"></div></div></div>
-        <strong>${esc(t('settings.den_compact'))}</strong><small>${esc(t('settings.den_compact_d'))}</small>
-      </button>
-      <button class="pcard ${den === 'normal' ? 'on' : ''}" data-density="normal">
-        <div class="schem"><div class="s-main" style="gap:4px"><div class="s-row" style="height:6px"></div><div class="s-row act" style="height:6px"></div><div class="s-row" style="height:6px"></div></div></div>
-        <strong>${esc(t('settings.den_normal'))}</strong><small>${esc(t('settings.den_normal_d'))}</small>
-      </button>
-      <button class="pcard ${den === 'comfortable' ? 'on' : ''}" data-density="comfortable">
-        <div class="schem"><div class="s-main" style="gap:6px"><div class="s-row" style="height:9px"></div><div class="s-row act" style="height:9px"></div></div></div>
-        <strong>${esc(t('settings.den_comfortable'))}</strong><small>${esc(t('settings.den_comfortable_d'))}</small>
-      </button>
-    </div>
-    <h2>${esc(t('settings.tab_style'))}</h2>
-    <div class="cards">
-      <button class="pcard ${cfg.theme.tab_style === 'fill' ? 'on' : ''}" data-setval="theme.tab_style" data-val="fill">
-        <div class="schem"><div class="s-main"><div class="s-row act" style="height:12px"></div><div class="s-row" style="height:10px"></div></div></div>
-        <strong>${esc(t('settings.ts_fill'))}</strong><small>${esc(t('settings.ts_fill_d'))}</small>
-      </button>
-      <button class="pcard ${cfg.theme.tab_style === 'bar' ? 'on' : ''}" data-setval="theme.tab_style" data-val="bar">
-        <div class="schem"><div class="s-main"><div class="s-row" style="height:12px;border-left:3px solid var(--accent)"></div><div class="s-row" style="height:10px"></div></div></div>
-        <strong>${esc(t('settings.ts_bar'))}</strong><small>${esc(t('settings.ts_bar_d'))}</small>
-      </button>
-      <button class="pcard ${cfg.theme.tab_style === 'outline' ? 'on' : ''}" data-setval="theme.tab_style" data-val="outline">
-        <div class="schem"><div class="s-main"><div class="s-row" style="height:12px;background:transparent;border:1px solid var(--accent)"></div><div class="s-row" style="height:10px"></div></div></div>
-        <strong>${esc(t('settings.ts_outline'))}</strong><small>${esc(t('settings.ts_outline_d'))}</small>
-      </button>
-    </div>
-    <h2>${esc(t('settings.lay_refine'))}</h2>
-    ${range('theme.sidebar_width', esc(t('settings.sb_width')), 180, 520, 1, 'px', esc(t('settings.sb_width_desc')))}
-    ${select('theme.sidebar_style', esc(t('settings.sb_style')), [['flat', t('settings.sb_flat')], ['card', t('settings.sb_card')]], esc(t('settings.sb_style_desc')))}
-    ${range('theme.tab_height', esc(t('settings.tab_height')), 24, 44, 1, 'px', esc(t('settings.tab_height_desc')))}
-    <h2>${esc(t('settings.split_title'))}</h2>
-    <p class="fdesc">${esc(t('settings.split_desc'))}</p>
-    <div class="cards">
-      <button class="pcard ${cfg.split_layout === 'cols' ? 'on' : ''}" data-setval="split_layout" data-val="cols">
+    </div></div>`), t('settings.lay_pos_desc'))}
+    ${sec('sec-sb-mode', t('settings.lay_mode'), card(`
+      <div class="card-pad" style="border-bottom:1px solid var(--row-sep)"><div class="tile-grid">
+        <button type="button" class="pcard ${cfg.sidebar_mode === 'full' ? 'on' : ''}" data-setval="sidebar_mode" data-val="full">
+          <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
+          <strong>${esc(t('settings.mode_full'))}</strong><small>${esc(t('settings.mode_full_d'))}</small>
+        </button>
+        <button type="button" class="pcard ${cfg.sidebar_mode === 'icons' ? 'on' : ''}" data-setval="sidebar_mode" data-val="icons">
+          <div class="schem"><div class="s-sb ic"></div><div class="s-main"></div></div>
+          <strong>${esc(t('settings.mode_icons'))}</strong><small>${esc(t('settings.mode_icons_d'))}</small>
+        </button>
+        <button type="button" class="pcard ${cfg.sidebar_mode === 'hidden' ? 'on' : ''}" data-setval="sidebar_mode" data-val="hidden">
+          <div class="schem"><div class="s-main"></div></div>
+          <strong>${esc(t('settings.mode_hidden'))}</strong><small>${esc(t('settings.mode_hidden_d'))}</small>
+        </button>
+      </div></div>
+      ${seg('sidebar_hover_overlay', esc(t('settings.hover_behavior')), [['true', t('settings.hover_overlay')], ['false', t('settings.hover_push')]], esc(t('settings.hover_behavior_desc')))}
+    `))}
+    ${sec('sec-sb-style', t('settings.density'), card(`
+      <div class="card-pad" style="border-bottom:1px solid var(--row-sep)"><div class="tile-grid">
+        <button type="button" class="pcard ${den === 'compact' ? 'on' : ''}" data-density="compact">
+          <div class="schem"><div class="s-main" style="gap:2px"><div class="s-row" style="height:4px"></div><div class="s-row act" style="height:4px"></div><div class="s-row" style="height:4px"></div></div></div>
+          <strong>${esc(t('settings.den_compact'))}</strong><small>${esc(t('settings.den_compact_d'))}</small>
+        </button>
+        <button type="button" class="pcard ${den === 'normal' ? 'on' : ''}" data-density="normal">
+          <div class="schem"><div class="s-main" style="gap:4px"><div class="s-row" style="height:6px"></div><div class="s-row act" style="height:6px"></div><div class="s-row" style="height:6px"></div></div></div>
+          <strong>${esc(t('settings.den_normal'))}</strong><small>${esc(t('settings.den_normal_d'))}</small>
+        </button>
+        <button type="button" class="pcard ${den === 'comfortable' ? 'on' : ''}" data-density="comfortable">
+          <div class="schem"><div class="s-main" style="gap:6px"><div class="s-row" style="height:9px"></div><div class="s-row act" style="height:9px"></div></div></div>
+          <strong>${esc(t('settings.den_comfortable'))}</strong><small>${esc(t('settings.den_comfortable_d'))}</small>
+        </button>
+      </div></div>
+      ${seg('theme.tab_style', esc(t('settings.tab_style')), [['fill', t('settings.ts_fill')], ['bar', t('settings.ts_bar')], ['outline', t('settings.ts_outline')]])}
+      ${range('theme.sidebar_width', esc(t('settings.sb_width')), 180, 520, 1, 'px', esc(t('settings.sb_width_desc')))}
+      ${seg('theme.sidebar_style', esc(t('settings.sb_style')), [['flat', t('settings.sb_flat')], ['card', t('settings.sb_card')]], esc(t('settings.sb_style_desc')))}
+      ${range('theme.tab_height', esc(t('settings.tab_height')), 24, 44, 1, 'px', esc(t('settings.tab_height_desc')))}
+    `))}
+    ${sec('sec-split', t('settings.split_title'), card(`<div class="card-pad"><div class="tile-grid">
+      <button type="button" class="pcard ${cfg.split_layout === 'cols' ? 'on' : ''}" data-setval="split_layout" data-val="cols">
         <div class="schem"><div class="s-box hi"></div><div class="s-box"></div></div>
         <strong>${esc(t('settings.sp_cols'))}</strong><small>${esc(t('settings.sp_cols_d'))}</small>
       </button>
-      <button class="pcard ${cfg.split_layout === 'rows' ? 'on' : ''}" data-setval="split_layout" data-val="rows">
+      <button type="button" class="pcard ${cfg.split_layout === 'rows' ? 'on' : ''}" data-setval="split_layout" data-val="rows">
         <div class="schem col"><div class="s-box hi"></div><div class="s-box"></div></div>
         <strong>${esc(t('settings.sp_rows'))}</strong><small>${esc(t('settings.sp_rows_d'))}</small>
       </button>
-      <button class="pcard ${cfg.split_layout === 'grid' ? 'on' : ''}" data-setval="split_layout" data-val="grid">
+      <button type="button" class="pcard ${cfg.split_layout === 'grid' ? 'on' : ''}" data-setval="split_layout" data-val="grid">
         <div class="schem grid2"><div class="s-box hi"></div><div class="s-box"></div><div class="s-box"></div><div class="s-box"></div></div>
         <strong>${esc(t('settings.sp_grid'))}</strong><small>${esc(t('settings.sp_grid_d'))}</small>
       </button>
-      <button class="pcard ${cfg.split_layout === 'main' ? 'on' : ''}" data-setval="split_layout" data-val="main">
+      <button type="button" class="pcard ${cfg.split_layout === 'main' ? 'on' : ''}" data-setval="split_layout" data-val="main">
         <div class="schem"><div class="s-box hi" style="flex:1.4"></div><div class="s-stack"><div class="s-box"></div><div class="s-box"></div></div></div>
         <strong>${esc(t('settings.sp_main'))}</strong><small>${esc(t('settings.sp_main_d'))}</small>
       </button>
-    </div>
-    <h2>${esc(t('settings.toolbars'))}</h2>
-    ${sw('compact', esc(t('settings.compact')), esc(t('settings.compact_desc')))}
-    ${sw('show_bookmarks_bar', esc(t('settings.bm_bar')), esc(t('settings.bm_bar_desc')))}
-    ${range('theme.toolbar_height', esc(t('settings.tb_height')), 28, 48, 1, 'px', esc(t('settings.tb_height_desc')))}
-    ${select('devtools_dock', esc(t('settings.dt_dock')), [['bottom', t('settings.dt_bottom')], ['right', t('settings.dt_right')]], esc(t('settings.dt_dock_desc')))}`;
+    </div></div>`), t('settings.split_desc'))}
+    ${sec('sec-toolbars', t('settings.toolbars'), card(`
+      ${sw('compact', esc(t('settings.compact')), esc(t('settings.compact_desc')))}
+      ${sw('show_bookmarks_bar', esc(t('settings.bm_bar')), esc(t('settings.bm_bar_desc')))}
+      ${range('theme.toolbar_height', esc(t('settings.tb_height')), 28, 48, 1, 'px', esc(t('settings.tb_height_desc')))}
+      ${seg('devtools_dock', esc(t('settings.dt_dock')), [['bottom', t('settings.dt_bottom')], ['right', t('settings.dt_right')]], esc(t('settings.dt_dock_desc')))}
+    `))}`;
   },
+
   home: () => {
     const varDefs = [
-      ['{greeting}', 'settings.v_greeting'],
-      ['{user}', 'settings.v_user'],
-      ['{utc}', 'settings.v_utc'],
-      ['{time(utc+3)}', 'settings.v_time_plus'],
-      ['{time(utc-5)}', 'settings.v_time_minus'],
-      ['{tz}', 'settings.v_tz'],
-      ['{date}', 'settings.v_date'],
-      ['{day}', 'settings.v_day'],
-      ['{month}', 'settings.v_month'],
-      ['{year}', 'settings.v_year'],
-      ['{week}', 'settings.v_week'],
-      ['{day_progress}', 'settings.v_progress'],
-      ['{blocked}', 'settings.v_blocked'],
-      ['{tabs}', 'settings.v_tabs'],
-      ['{version}', 'settings.v_version'],
-      ['\\n', 'settings.v_newline'],
+      ['{greeting}', 'settings.v_greeting'], ['{user}', 'settings.v_user'], ['{utc}', 'settings.v_utc'],
+      ['{time(utc+3)}', 'settings.v_time_plus'], ['{time(utc-5)}', 'settings.v_time_minus'], ['{tz}', 'settings.v_tz'],
+      ['{date}', 'settings.v_date'], ['{day}', 'settings.v_day'], ['{month}', 'settings.v_month'],
+      ['{year}', 'settings.v_year'], ['{week}', 'settings.v_week'], ['{day_progress}', 'settings.v_progress'],
+      ['{blocked}', 'settings.v_blocked'], ['{tabs}', 'settings.v_tabs'], ['{version}', 'settings.v_version'], ['\\n', 'settings.v_newline'],
     ];
     const sd = cfg.speed_dial || [];
     const cStyle = cfg.newtab.clock_style || 'digital';
@@ -811,318 +1164,396 @@ const S = {
         <button type="button" class="btn" data-ord="${kind}" data-i="${i}" data-d="1" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
       </div>`).join('')}</div>`;
     return `
-    <h1>${esc(t('settings.home_title'))}</h1>
-    <h2>${esc(t('settings.home_bg_sec'))}</h2>
-    <p class="fdesc">${esc(t('settings.bg_animated_hint'))}</p>
-    ${image('newtab.background', esc(t('settings.home_bg')), 'newtab', esc(t('settings.home_bg_desc')))}
-    ${range('newtab.dim', esc(t('settings.home_dim')), 0, 0.9, 0.05, '%', esc(t('settings.home_dim_desc')))}
-    ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
-    ${sw('settings_same_background', esc(t('settings.bg_same_settings')), esc(t('settings.bg_same_settings_desc')))}
-    ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc'))) + range('settings_blur', esc(t('settings.bg_blur')), 0, 30, 1, 'px', esc(t('settings.bg_blur_desc')))}
-
-    <h2>${esc(t('settings.home_clock_sec'))}</h2>
-    ${sw('newtab.show_clock', esc(t('settings.home_clock')), esc(t('settings.home_clock_desc')))}
-    <div class="cards">
-      <button class="pcard ${cStyle === 'digital' ? 'on' : ''}" data-setval="newtab.clock_style" data-val="digital">
-        <strong>${esc(t('settings.clk_digital'))}</strong><small>${esc(t('settings.clk_digital_d'))}</small>
-      </button>
-      <button class="pcard ${cStyle === 'analog' ? 'on' : ''}" data-setval="newtab.clock_style" data-val="analog">
-        <strong>${esc(t('settings.clk_analog'))}</strong><small>${esc(t('settings.clk_analog_d'))}</small>
-      </button>
-      <button class="pcard ${cStyle === 'both' ? 'on' : ''}" data-setval="newtab.clock_style" data-val="both">
-        <strong>${esc(t('settings.clk_both'))}</strong><small>${esc(t('settings.clk_both_d'))}</small>
-      </button>
-    </div>
-    ${cStyle !== 'digital' ? sw('newtab.clock_smooth', esc(t('settings.home_clock_smooth')), esc(t('settings.home_clock_smooth_desc'))) : ''}
-    ${sw('newtab.clock_24h', esc(t('settings.home_clock_24h')), esc(t('settings.home_clock_24h_desc')))}
-    ${sw('newtab.clock_seconds', esc(t('settings.home_clock_seconds')), esc(t('settings.home_clock_seconds_desc')))}
-    ${range('newtab.clock_size', esc(t('settings.home_clock_size')), 36, 112, 2, 'px', esc(t('settings.home_clock_size_desc')))}
-    ${sw('newtab.show_date', esc(t('settings.home_date')), esc(t('settings.home_date_desc')))}
-    <div class="f col">
-      <label>${esc(t('settings.home_greet'))}<small>${esc(t('settings.home_greet_desc'))}</small></label>
-      <textarea rows="2" data-bind="newtab.greeting" id="greet-inp" placeholder="${esc(t('settings.home_greet_ph'))}" style="font-family:var(--font);font-size:13px">${esc(get('newtab.greeting'))}</textarea>
-      <div class="fdesc" style="margin:2px 0 0">${esc(t('settings.home_greet_vars'))}</div>
-      <div class="vgrid">${varDefs.map(([tok, dk]) => `<button type="button" class="vitem" data-vchip="${esc(tok)}" title="${esc(tok === '\\n' ? '↵' : previewGreeting(tok))}"><code>${esc(tok)}</code><span>${esc(t(dk))}</span></button>`).join('')}</div>
-      <div class="gprev" id="greet-prev-wrap" style="${get('newtab.greeting') ? '' : 'display:none'}">${esc(t('settings.home_greet_preview'))} <b id="greet-preview">${esc(previewGreeting(get('newtab.greeting')))}</b></div>
-    </div>
-
-    <h2>${esc(t('settings.home_place_sec'))}</h2>
-    <div class="cards">
-      <button class="pcard ${cfg.newtab.align === 'top' ? 'on' : ''}" data-setval="newtab.align" data-val="top"><strong>${esc(t('settings.align_top'))}</strong></button>
-      <button class="pcard ${cfg.newtab.align === 'center' ? 'on' : ''}" data-setval="newtab.align" data-val="center"><strong>${esc(t('settings.align_center'))}</strong></button>
-      <button class="pcard ${cfg.newtab.align === 'bottom' ? 'on' : ''}" data-setval="newtab.align" data-val="bottom"><strong>${esc(t('settings.align_bottom'))}</strong></button>
-    </div>
-    <div class="cards">
-      <button class="pcard ${(cfg.newtab.align_x || 'center') === 'left' ? 'on' : ''}" data-setval="newtab.align_x" data-val="left"><strong>${esc(t('settings.alignx_left'))}</strong></button>
-      <button class="pcard ${(cfg.newtab.align_x || 'center') === 'center' ? 'on' : ''}" data-setval="newtab.align_x" data-val="center"><strong>${esc(t('settings.alignx_center'))}</strong></button>
-      <button class="pcard ${(cfg.newtab.align_x || 'center') === 'right' ? 'on' : ''}" data-setval="newtab.align_x" data-val="right"><strong>${esc(t('settings.alignx_right'))}</strong></button>
-    </div>
-    ${range('newtab.max_width', esc(t('settings.home_maxw')), 560, 1400, 20, 'px', esc(t('settings.home_maxw_desc')))}
-    <div class="f"><label>${esc(t('settings.home_wcols'))}<small>${esc(t('settings.home_wcols_desc'))}</small></label>
-      <select data-bind="newtab.widget_cols" data-type="num">${[['0', t('settings.wcols_auto')], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']].map(([v, l]) => `<option value="${v}" ${String(cfg.newtab.widget_cols || 0) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
-    <div class="f col"><label>${esc(t('settings.home_eorder'))}<small>${esc(t('settings.home_eorder_desc'))}</small></label>${orderBlock('elem', eOrder, eLabels)}</div>
-    <div class="f col"><label>${esc(t('settings.home_worder'))}<small>${esc(t('settings.home_worder_desc'))}</small></label>${orderBlock('widget', wOrder, wLabels)}</div>
-
-    <h2>${esc(t('settings.home_widgets_sec'))}</h2>
-    ${sw('newtab.show_search', esc(t('settings.home_search')), esc(t('settings.home_search_desc')))}
-    ${sw('newtab.show_dial', esc(t('settings.home_dial')), esc(t('settings.home_dial_desc')))}
-    ${sw('newtab.show_calendar', esc(t('settings.home_calendar')), esc(t('settings.home_calendar_desc')))}
-    ${sw('newtab.show_media', esc(t('settings.home_media')), esc(t('settings.home_media_desc')))}
-    ${sw('newtab.show_stats', esc(t('settings.home_stats')), esc(t('settings.home_stats_desc')))}
-    ${sw('newtab.show_notes', esc(t('settings.home_notes')), esc(t('settings.home_notes_desc')))}
-    ${cfg.newtab.show_notes ? `
-      ${text('newtab.notes_title', esc(t('settings.home_notes_title')), esc(t('settings.home_custom_title_desc')))}
-      <div class="f col"><label>${esc(t('settings.home_custom_notes'))}<small>${esc(t('settings.home_custom_notes_desc'))}</small></label><textarea rows="4" data-bind="newtab.notes_content">${esc(get('newtab.notes_content'))}</textarea></div>
-    ` : ''}
-    ${sw('newtab.show_custom_widget', esc(t('settings.home_custom_html_tog')), esc(t('settings.home_custom_html_tog_desc')))}
-    ${cfg.newtab.show_custom_widget ? `
-      ${text('newtab.custom_widget_title', esc(t('settings.home_custom_title')), esc(t('settings.home_custom_title_desc')))}
-      ${range('newtab.custom_widget_height', esc(t('settings.home_custom_h')), 100, 420, 10, 'px', esc(t('settings.home_custom_h_desc')))}
-      <div class="f col"><label>${esc(t('settings.home_custom_html'))}<small>${esc(t('settings.home_custom_html_desc'))}</small></label><textarea rows="7" data-bind="newtab.custom_widget_html" spellcheck="false" placeholder="<div>Hello!</div>">${esc(get('newtab.custom_widget_html'))}</textarea></div>
-    ` : ''}
-
-    <h2>${esc(t('settings.sd_sec'))}</h2>
-    <p class="fdesc">${esc(t('settings.sd_desc'))}</p>
-    <div id="sd-list" class="sd-list">
-      ${sd.map((item, i) => `
-        <div class="sd-row" data-sd-i="${i}">
-          <span class="sd-grip" data-sd-grip="${i}" title="${esc(t('settings.sd_drag_tip'))}">${icon('grip')}</span>
-          <div class="sd-fields">
-            <label class="sd-box">
-              <span class="sd-lbl">${esc(t('settings.sd_title_lbl'))}</span>
-              <input type="text" data-sd-title="${i}" value="${esc(item.title)}" placeholder="${esc(t('settings.sd_title_ph'))}">
-            </label>
-            <label class="sd-box">
-              <span class="sd-lbl">${esc(t('settings.sd_url_lbl'))}</span>
-              <input type="url" data-sd-url="${i}" value="${esc(item.url)}" placeholder="${esc(t('settings.sd_url_ph'))}">
-            </label>
-          </div>
-          <button type="button" class="sd-del" data-sd-del="${i}" title="${esc(t('common.delete'))}">${icon('trash')}</button>
-        </div>`).join('')}
-    </div>
-    <div style="margin-bottom:18px">
+    ${pageHead(t('settings.home_title'), t('settings.home_desc'))}
+    ${sec('sec-home-bg', t('settings.home_bg_sec'), card(`
+      ${image('newtab.background', esc(t('settings.home_bg')), 'newtab', esc(t('settings.home_bg_desc')))}
+      ${range('newtab.dim', esc(t('settings.home_dim')), 0, 0.9, 0.05, '%', esc(t('settings.home_dim_desc')))}
+      ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
+      ${sw('settings_same_background', esc(t('settings.bg_same_settings')), esc(t('settings.bg_same_settings_desc')))}
+      ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc'))) + range('settings_blur', esc(t('settings.bg_blur')), 0, 30, 1, 'px', esc(t('settings.bg_blur_desc')))}
+    `), t('settings.bg_animated_hint'))}
+    ${sec('sec-home-clock', t('settings.home_clock_sec'), card(`
+      ${sw('newtab.show_clock', esc(t('settings.home_clock')), esc(t('settings.home_clock_desc')))}
+      ${seg('newtab.clock_style', esc(t('settings.home_clock_style')), [['digital', t('settings.clk_digital')], ['analog', t('settings.clk_analog')], ['both', t('settings.clk_both')]])}
+      ${cStyle !== 'digital' ? sw('newtab.clock_smooth', esc(t('settings.home_clock_smooth')), esc(t('settings.home_clock_smooth_desc'))) : ''}
+      ${sw('newtab.clock_24h', esc(t('settings.home_clock_24h')), esc(t('settings.home_clock_24h_desc')))}
+      ${sw('newtab.clock_seconds', esc(t('settings.home_clock_seconds')), esc(t('settings.home_clock_seconds_desc')))}
+      ${range('newtab.clock_size', esc(t('settings.home_clock_size')), 36, 112, 2, 'px', esc(t('settings.home_clock_size_desc')))}
+      ${sw('newtab.show_date', esc(t('settings.home_date')), esc(t('settings.home_date_desc')))}
+      <div class="row col">
+        <label>${esc(t('settings.home_greet'))}<small>${esc(t('settings.home_greet_desc'))}</small></label>
+        <textarea rows="2" data-bind="newtab.greeting" id="greet-inp" placeholder="${esc(t('settings.home_greet_ph'))}" style="font-family:var(--font);font-size:13px">${esc(get('newtab.greeting'))}</textarea>
+        <div class="note">${esc(t('settings.home_greet_vars'))}</div>
+        <div class="vgrid">${varDefs.map(([tok, dk]) => `<button type="button" class="vitem" data-vchip="${esc(tok)}" title="${esc(tok === '\\n' ? '↵' : previewGreeting(tok))}"><code>${esc(tok)}</code><span>${esc(t(dk))}</span></button>`).join('')}</div>
+        <div class="gprev" id="greet-prev-wrap" style="${get('newtab.greeting') ? '' : 'display:none'}">${esc(t('settings.home_greet_preview'))} <b id="greet-preview">${esc(previewGreeting(get('newtab.greeting')))}</b></div>
+      </div>
+    `))}
+    ${sec('sec-home-place', t('settings.home_place_sec'), card(`
+      ${seg('newtab.align', esc(t('settings.home_align')), [['top', t('settings.align_top')], ['center', t('settings.align_center')], ['bottom', t('settings.align_bottom')]])}
+      ${seg('newtab.align_x', esc(t('settings.home_align_x')), [['left', t('settings.alignx_left')], ['center', t('settings.alignx_center')], ['right', t('settings.alignx_right')]])}
+      ${range('newtab.max_width', esc(t('settings.home_maxw')), 560, 1400, 20, 'px', esc(t('settings.home_maxw_desc')))}
+      ${select('newtab.widget_cols', esc(t('settings.home_wcols')), [['0', t('settings.wcols_auto')], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], esc(t('settings.home_wcols_desc')))}
+      <div class="row col"><label>${esc(t('settings.home_eorder'))}<small>${esc(t('settings.home_eorder_desc'))}</small></label>${orderBlock('elem', eOrder, eLabels)}</div>
+      <div class="row col"><label>${esc(t('settings.home_worder'))}<small>${esc(t('settings.home_worder_desc'))}</small></label>${orderBlock('widget', wOrder, wLabels)}</div>
+    `))}
+    ${sec('sec-home-widgets', t('settings.home_widgets_sec'), card(`
+      ${sw('newtab.show_search', esc(t('settings.home_search')), esc(t('settings.home_search_desc')))}
+      ${sw('newtab.show_dial', esc(t('settings.home_dial')), esc(t('settings.home_dial_desc')))}
+      ${sw('newtab.show_calendar', esc(t('settings.home_calendar')), esc(t('settings.home_calendar_desc')))}
+      ${sw('newtab.show_media', esc(t('settings.home_media')), esc(t('settings.home_media_desc')))}
+      ${sw('newtab.show_stats', esc(t('settings.home_stats')), esc(t('settings.home_stats_desc')))}
+      ${sw('newtab.show_notes', esc(t('settings.home_notes')), esc(t('settings.home_notes_desc')))}
+      ${cfg.newtab.show_notes ? `
+        ${text('newtab.notes_title', esc(t('settings.home_notes_title')), esc(t('settings.home_custom_title_desc')))}
+        <div class="row col"><label>${esc(t('settings.home_custom_notes'))}<small>${esc(t('settings.home_custom_notes_desc'))}</small></label><textarea rows="4" data-bind="newtab.notes_content">${esc(get('newtab.notes_content'))}</textarea></div>
+      ` : ''}
+      ${sw('newtab.show_custom_widget', esc(t('settings.home_custom_html_tog')), esc(t('settings.home_custom_html_tog_desc')))}
+      ${cfg.newtab.show_custom_widget ? `
+        ${text('newtab.custom_widget_title', esc(t('settings.home_custom_title')), esc(t('settings.home_custom_title_desc')))}
+        ${range('newtab.custom_widget_height', esc(t('settings.home_custom_h')), 100, 420, 10, 'px', esc(t('settings.home_custom_h_desc')))}
+        <div class="row col"><label>${esc(t('settings.home_custom_html'))}<small>${esc(t('settings.home_custom_html_desc'))}</small></label><textarea rows="7" data-bind="newtab.custom_widget_html" spellcheck="false" placeholder="<div>Hello!</div>">${esc(get('newtab.custom_widget_html'))}</textarea></div>
+      ` : ''}
+    `))}
+    ${sec('sec-home-dial', t('settings.sd_sec'), card(`<div class="card-pad">
+      <div id="sd-list" class="sd-list">
+        ${sd.map((item, i) => `
+          <div class="sd-row" data-sd-i="${i}">
+            <span class="sd-grip" data-sd-grip="${i}" title="${esc(t('settings.sd_drag_tip'))}">${icon('grip')}</span>
+            <div class="sd-fields">
+              <label class="sd-box"><span class="sd-lbl">${esc(t('settings.sd_title_lbl'))}</span><input type="text" data-sd-title="${i}" value="${esc(item.title)}" placeholder="${esc(t('settings.sd_title_ph'))}"></label>
+              <label class="sd-box"><span class="sd-lbl">${esc(t('settings.sd_url_lbl'))}</span><input type="url" data-sd-url="${i}" value="${esc(item.url)}" placeholder="${esc(t('settings.sd_url_ph'))}"></label>
+            </div>
+            <button type="button" class="sd-del" data-sd-del="${i}" title="${esc(t('common.delete'))}">${icon('trash')}</button>
+          </div>`).join('')}
+      </div>
       <button type="button" class="sd-add" data-do="sd_add">${icon('plus')}<span>${esc(t('settings.sd_add'))}</span></button>
-    </div>
-
-    ${text('new_tab_url', esc(t('settings.home_url')), esc(t('settings.home_url_desc')))}`;
+    </div>`), t('settings.sd_desc'))}
+    ${sec('', t('settings.home_url_sec'), card(text('new_tab_url', esc(t('settings.home_url')), esc(t('settings.home_url_desc')))))}`;
   },
+
   palette: () => {
     const pc = cfg.palette || {};
+    const curSep = pc.url_separator != null ? String(pc.url_separator) : '—';
     return `
-    <h1>${esc(t('settings.pal_title'))}</h1>
-    <p class="fdesc">${esc(t('settings.pal_intro'))}</p>
-    <div class="pal-preview-wrap" id="pal-pv-wrap">${renderPalettePreviewHTML()}</div>
-    <div class="btns" style="padding-top:0"><button type="button" class="btn primary" data-do="test_palette">${esc(t('settings.pal_test'))}</button></div>
-    <h2>${esc(t('settings.pal_pos'))}</h2>
-    <div class="cards">
-      <button class="pcard ${pc.position === 'top' ? 'on' : ''}" data-setval="palette.position" data-val="top"><strong>${esc(t('settings.pal_pos_top'))}</strong></button>
-      <button class="pcard ${(pc.position || 'upper') === 'upper' ? 'on' : ''}" data-setval="palette.position" data-val="upper"><strong>${esc(t('settings.pal_pos_upper'))}</strong></button>
-      <button class="pcard ${pc.position === 'center' ? 'on' : ''}" data-setval="palette.position" data-val="center"><strong>${esc(t('settings.pal_pos_center'))}</strong></button>
-    </div>
-    <h2>${esc(t('settings.pal_style'))}</h2>
-    ${range('palette.width', esc(t('settings.pal_width')), 440, 960, 10, 'px', esc(t('settings.pal_width_desc')))}
-    ${range('palette.max_height', esc(t('settings.pal_height')), 240, 680, 10, 'px', esc(t('settings.pal_height_desc')))}
-    ${range('palette.radius', esc(t('settings.pal_radius')), 0, 24, 1, 'px', esc(t('settings.pal_radius_desc')))}
-    ${range('palette.font_size', esc(t('settings.pal_fs')), 12, 22, 1, 'px', esc(t('settings.pal_fs_desc')))}
-    <div class="colors">
-      ${color('palette.bg', esc(t('settings.pal_bg')), true)}
-      ${color('palette.border_color', esc(t('settings.pal_border')), true)}
-      ${color('palette.accent', esc(t('settings.pal_accent')), true)}
-    </div>
-    ${text('palette.placeholder', esc(t('settings.pal_ph')), esc(t('settings.pal_ph_desc')), t('palette.placeholder'))}
-    <h2>${esc(t('settings.pal_display'))}</h2>
-    ${sw('palette.compact', esc(t('settings.pal_compact')), esc(t('settings.pal_compact_desc')))}
-    ${sw('palette.show_icons', esc(t('settings.pal_icons')), esc(t('settings.pal_icons_desc')))}
-    ${sw('palette.show_urls', esc(t('settings.pal_urls')), esc(t('settings.pal_urls_desc')))}
-    ${sw('palette.show_hints', esc(t('settings.pal_hints')), esc(t('settings.pal_hints_desc')))}
-    <h2>${esc(t('settings.pal_sources'))}</h2>
-    ${sw('palette.show_tabs', esc(t('settings.pal_src_tabs')), '')}
-    ${sw('palette.show_bookmarks', esc(t('settings.pal_src_bm')), '')}
-    ${sw('palette.show_history', esc(t('settings.pal_src_hist')), '')}
-    ${sw('palette.show_commands', esc(t('settings.pal_src_cmd')), '')}`;
-  },
-  behavior: () => `
-    <h1>${esc(t('settings.beh_title'))}</h1>
-    <h2>${esc(t('settings.beh_search'))}</h2>
-    <div class="f"><label>${esc(t('settings.beh_engine'))}<small>${esc(t('settings.beh_engine_desc'))}</small></label><select id="engine">${SEARCH.map(([n, u]) => `<option value="${esc(u)}" ${cfg.search_url === u ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="" ${SEARCH.some(([, u]) => u === cfg.search_url) ? '' : 'selected'}>${esc(t('settings.beh_other'))}</option></select></div>
-    ${text('search_url', esc(t('settings.beh_url')), esc(t('settings.beh_url_desc')))}
-    <h2>${esc(t('settings.beh_startup'))}</h2>
-    ${sw('restore_session', esc(t('settings.beh_restore')), esc(t('settings.beh_restore_desc')))}
-    <h2>${esc(t('settings.upd_title'))}</h2>
-    ${sw('check_updates', esc(t('settings.upd_auto')), esc(t('settings.upd_auto_desc')))}
-    ${(() => {
-      const u = D.update || { state: 'idle', release: null, error: '', is_installed: false };
-      let msg = t('settings.upd_idle');
-      if (u.state === 'checking') msg = t('settings.upd_checking');
-      else if (u.state === 'up_to_date') msg = t('settings.upd_up_to_date');
-      else if (u.state === 'available' && u.release) msg = t('settings.upd_available', { version: u.release.version });
-      else if (u.state === 'downloading' && u.release) msg = t('update.downloading', { version: u.release.version });
-      else if (u.state === 'error') msg = t('settings.upd_error', { err: u.error || '' });
-      const canAuto = !!u.is_installed && !!(u.release && u.release.setup_url);
-      const isAvail = u.state === 'available' && u.release;
-      const isBusy = u.state === 'checking' || u.state === 'downloading';
-      return `<div class="f"${isAvail ? ' style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border))"' : ''}>
-        <label${isAvail ? ' style="color:var(--accent)"' : ''}>${esc(t('settings.upd_current', { version: D.version }))}<small>${esc(msg)}</small></label>
+    ${pageHead(
+      t('settings.pal_title'),
+      t('settings.pal_intro'),
+      `<button type="button" class="btn primary" data-do="test_palette">${icon('search')}<span>${esc(t('settings.pal_test'))}</span></button>`
+    )}
+    <div class="pal-stage" id="pal-pv-wrap">${renderPalettePreviewHTML()}</div>
+    ${sec('sec-pal-glass', t('settings.pal_glass_sec'), card(`
+      ${sw('palette.transparent', esc(t('settings.pal_transparent')), esc(t('settings.pal_transparent_desc')))}
+      ${pc.transparent ? `
+        ${range('palette.bg_opacity', esc(t('settings.pal_opacity')), 0.08, 1, 0.02, '%', esc(t('settings.pal_opacity_desc')))}
+        ${sw('palette.blur', esc(t('settings.pal_blur')), esc(t('settings.pal_blur_desc')))}
+      ` : ''}
+    `))}
+    ${sec('sec-pal-pos', t('settings.pal_pos'), card(`
+      ${seg('palette.position', esc(t('settings.pal_pos')), [['top', t('settings.pal_pos_top')], ['upper', t('settings.pal_pos_upper')], ['center', t('settings.pal_pos_center')]])}
+      ${range('palette.width', esc(t('settings.pal_width')), 440, 960, 10, 'px', esc(t('settings.pal_width_desc')))}
+      ${range('palette.max_height', esc(t('settings.pal_height')), 240, 680, 10, 'px', esc(t('settings.pal_height_desc')))}
+      ${range('palette.radius', esc(t('settings.pal_radius')), 0, 24, 1, 'px', esc(t('settings.pal_radius_desc')))}
+      ${range('palette.border_width', esc(t('settings.pal_bw')), 0, 3, 1, 'px', esc(t('settings.pal_bw_desc')))}
+      ${range('palette.font_size', esc(t('settings.pal_fs')), 12, 22, 1, 'px', esc(t('settings.pal_fs_desc')))}
+    `))}
+    ${sec('sec-pal-colors', t('settings.pal_colors_sec'), card(`<div class="colors-grid">
+      ${colorCell('palette.bg', esc(t('settings.pal_bg')), true)}
+      ${colorCell('palette.border_color', esc(t('settings.pal_border')), true)}
+      ${colorCell('palette.accent', esc(t('settings.pal_accent')), true)}
+      ${colorCell('palette.text_color', esc(t('settings.pal_text_col')), true)}
+      ${colorCell('palette.icon_color', esc(t('settings.pal_icon_col')), true)}
+      ${colorCell('palette.url_color', esc(t('settings.pal_url_col')), true)}
+    </div>`))}
+    ${sec('sec-pal-url', t('settings.pal_url_sec'), card(`
+      ${seg('palette.url_layout', esc(t('settings.pal_url_layout')), [['inline', t('settings.pal_url_inline')], ['below', t('settings.pal_url_below')]], esc(t('settings.pal_url_layout_desc')))}
+      ${range('palette.url_size', esc(t('settings.pal_url_size')), 9, 18, 1, 'px', esc(t('settings.pal_url_size_desc')))}
+      <div class="row">
+        <label>${esc(t('settings.pal_url_sep'))}<small>${esc(t('settings.pal_url_sep_desc'))}</small></label>
         <div class="ctl">
-          ${isAvail ? `<button class="btn primary" data-do="update_install">${esc(canAuto ? t('settings.upd_install_now') : t('update.download'))}</button><button class="btn" data-do="update_notes">${esc(t('update.notes'))}</button>` : ''}
-          <button class="btn" data-do="update_check" ${isBusy ? 'disabled' : ''}>${esc(t('settings.upd_check_now'))}</button>
+          <div class="sep-presets">${SEP_PRESETS.map((s) => `<button type="button" class="sep-btn ${curSep === s ? 'on' : ''}" data-sep="${esc(s)}">${s ? esc(s) : esc(t('settings.pal_sep_none'))}</button>`).join('')}</div>
+          <input type="text" data-bind="palette.url_separator" value="${esc(curSep)}" placeholder="—" style="width:62px;text-align:center">
         </div>
-      </div>`;
-    })()}
-    <h2>${esc(t('settings.beh_gpu'))}</h2>
-    <p class="fdesc">${esc(t('settings.beh_gpu_desc'))}</p>
-    <div class="cards">
-      <button class="pcard ${cfg.gpu_preference === 'auto' ? 'on' : ''}" data-setval="gpu_preference" data-val="auto">
-        <strong>${esc(t('settings.gpu_auto'))}</strong><small>${esc(t('settings.gpu_auto_d'))}</small>
-      </button>
-      <button class="pcard ${cfg.gpu_preference === 'low_power' ? 'on' : ''}" data-setval="gpu_preference" data-val="low_power">
-        <strong>${esc(t('settings.gpu_low'))}</strong><small>${esc(t('settings.gpu_low_d'))}</small>
-      </button>
-      <button class="pcard ${cfg.gpu_preference === 'high_performance' ? 'on' : ''}" data-setval="gpu_preference" data-val="high_performance">
-        <strong>${esc(t('settings.gpu_high'))}</strong><small>${esc(t('settings.gpu_high_d'))}</small>
-      </button>
-    </div>
-    ${D.gpu_restart_needed ? `<div class="f" style="border-color:color-mix(in srgb,var(--accent) 55%,var(--border))"><label style="color:var(--accent)">${esc(t('settings.gpu_restart'))}<small>${esc(t('settings.gpu_restart_desc'))}</small></label><button class="btn primary" data-do="restart_app">${esc(t('common.restart_now'))}</button></div>` : ''}
-    ${sw('smooth_scrolling', esc(t('settings.smooth')), esc(t('settings.smooth_desc')))}
-    ${sw('force_dark_pages', esc(t('settings.force_dark')), esc(t('settings.force_dark_desc')))}
-    ${text('user_agent', esc(t('settings.ua')), esc(t('settings.ua_desc')), '')}
-    ${text('extra_browser_args', esc(t('settings.args')), esc(t('settings.args_desc')), '--lang=fr')}`,
-  language: () => {
-    const langs = D.languages || [{ code: 'fr', native_name: 'Français' }, { code: 'en', native_name: 'English' }];
-    const opts = [['auto', t('settings.lang_auto')], ...langs.map((l) => [l.code, l.native_name + (l.builtin ? '' : ' (community)')])];
-    return `
-    <h1>${esc(t('settings.lang_title'))}</h1>
-    <p class="fdesc">${esc(t('settings.lang_desc'))}</p>
-    ${select('language', esc(t('settings.lang_label')), opts, esc(t('settings.lang_label_desc')))}
-    <div class="note">${esc(t('settings.lang_detected', { lang: (I18N.lang || 'en').toUpperCase() }))}</div>
-    <h2>${esc(t('settings.lang_contrib_title'))}</h2>
-    <div class="note">${t('settings.lang_contrib_desc')}</div>`;
+      </div>
+      ${text('palette.placeholder', esc(t('settings.pal_ph')), esc(t('settings.pal_ph_desc')), t('palette.placeholder'))}
+    `))}
+    ${sec('sec-pal-display', t('settings.pal_display'), card(`
+      ${sw('palette.compact', esc(t('settings.pal_compact')), esc(t('settings.pal_compact_desc')))}
+      ${sw('palette.show_mode_badge', esc(t('settings.pal_mode_badge')), esc(t('settings.pal_mode_badge_desc')))}
+      ${sw('palette.show_search_icon', esc(t('settings.pal_search_icon')), esc(t('settings.pal_search_icon_desc')))}
+      ${sw('palette.show_group_headers', esc(t('settings.pal_group_headers')), esc(t('settings.pal_group_headers_desc')))}
+      ${sw('palette.show_icons', esc(t('settings.pal_icons')), esc(t('settings.pal_icons_desc')))}
+      ${sw('palette.show_urls', esc(t('settings.pal_urls')), esc(t('settings.pal_urls_desc')))}
+      ${sw('palette.show_hints', esc(t('settings.pal_hints')), esc(t('settings.pal_hints_desc')))}
+    `))}
+    ${sec('', t('settings.pal_sources'), card(`
+      ${sw('palette.show_tabs', esc(t('settings.pal_src_tabs')))}
+      ${sw('palette.show_bookmarks', esc(t('settings.pal_src_bm')))}
+      ${sw('palette.show_history', esc(t('settings.pal_src_hist')))}
+      ${sw('palette.show_commands', esc(t('settings.pal_src_cmd')))}
+    `))}`;
   },
+
+  general: () => {
+    const langs = D.languages || [{ code: 'fr', native_name: 'Français', builtin: true }, { code: 'en', native_name: 'English', builtin: true }];
+    const opts = [['auto', t('settings.lang_auto')], ...langs.map((l) => [l.code, l.native_name + (l.builtin ? '' : ' (community)')])];
+    const u = D.update || { state: 'idle', release: null, error: '', is_installed: false };
+    let msg = t('settings.upd_idle');
+    if (u.state === 'checking') msg = t('settings.upd_checking');
+    else if (u.state === 'up_to_date') msg = t('settings.upd_up_to_date');
+    else if (u.state === 'available' && u.release) msg = t('settings.upd_available', { version: u.release.version });
+    else if (u.state === 'downloading' && u.release) msg = t('update.downloading', { version: u.release.version });
+    else if (u.state === 'error') msg = t('settings.upd_error', { err: u.error || '' });
+    const canAuto = !!u.is_installed && !!(u.release && u.release.setup_url);
+    const isAvail = u.state === 'available' && u.release;
+    const isBusy = u.state === 'checking' || u.state === 'downloading';
+    return `
+    ${pageHead(t('settings.gen_title'), t('settings.gen_desc'))}
+    ${sec('sec-general-search', t('settings.beh_search'), card(`
+      <div class="row"><label>${esc(t('settings.beh_engine'))}<small>${esc(t('settings.beh_engine_desc'))}</small></label>
+        <select id="engine">${SEARCH.map(([n, u]) => `<option value="${esc(u)}" ${cfg.search_url === u ? 'selected' : ''}>${esc(n)}</option>`).join('')}<option value="" ${SEARCH.some(([, u]) => u === cfg.search_url) ? '' : 'selected'}>${esc(t('settings.beh_other'))}</option></select></div>
+      ${text('search_url', esc(t('settings.beh_url')), esc(t('settings.beh_url_desc')))}
+      ${sw('restore_session', esc(t('settings.beh_restore')), esc(t('settings.beh_restore_desc')))}
+    `))}
+    ${sec('sec-language', t('settings.lang_title'), card(`
+      ${select('language', esc(t('settings.lang_label')), opts, esc(t('settings.lang_label_desc')))}
+      <div class="row col"><div class="note">${esc(t('settings.lang_detected', { lang: (I18N.lang || 'en').toUpperCase() }))}</div><div class="note">${t('settings.lang_contrib_desc')}</div></div>
+    `), t('settings.lang_desc'))}
+    ${sec('sec-updates', t('settings.upd_title'), card(`
+      ${sw('check_updates', esc(t('settings.upd_auto')), esc(t('settings.upd_auto_desc')))}
+      <div class="row">
+        <label${isAvail ? ' style="color:var(--ui-accent,var(--accent))"' : ''}>${esc(t('settings.upd_current', { version: D.version }))}<small>${esc(msg)}</small></label>
+        <div class="ctl">
+          ${isAvail ? `<button type="button" class="btn primary" data-do="update_install">${esc(canAuto ? t('settings.upd_install_now') : t('update.download'))}</button><button type="button" class="btn" data-do="update_notes">${esc(t('update.notes'))}</button>` : ''}
+          <button type="button" class="btn" data-do="update_check" ${isBusy ? 'disabled' : ''}>${esc(t('settings.upd_check_now'))}</button>
+        </div>
+      </div>
+    `, isAvail ? 'alert-card' : ''))}`;
+  },
+
   profiles: () => {
-    const P_COLORS = ['#7ea6e0', '#6cb6c9', '#9cb88a', '#d9b86a', '#d98b6a', '#d47a8b', '#a78bfa', '#8a8a8a'];
     const profs = D.profiles || [];
     const active = D.profile_id || 'default';
+    const pIcons = (window.PROFILE_ICONS || ['user', 'home', 'work', 'code', 'star', 'globe']).slice(0, 10);
     return `
-    <h1>${esc(t('settings.prof_title'))}</h1>
-    <div class="note">${esc(t('settings.prof_desc'))}</div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px">
-      ${profs.map((p) => `
-        <div class="ext" data-profcard="${esc(p.id)}">
-          <div class="noicon" style="background:${esc(p.color || '#7ea6e0')};color:#141414;border-radius:50%">${icon(p.icon || 'user')}</div>
-          <div class="info">
-            <div style="display:flex;align-items:center;gap:8px">
-              <input type="text" data-pname="${esc(p.id)}" value="${esc(p.name)}" style="height:28px;width:180px">
-              ${p.id === active ? `<span style="font-size:11px;color:var(--accent);font-weight:600">${esc(t('common.active'))}</span>` : ''}
-            </div>
-            <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap">
-              <span style="display:flex;gap:4px">${P_COLORS.map((c) => `<button type="button" data-pcolor="${esc(p.id)}" data-val="${esc(c)}" style="width:16px;height:16px;border-radius:50%;border:2px solid ${p.color === c ? 'var(--text)' : 'transparent'};background:${esc(c)};padding:0"></button>`).join('')}</span>
-              <span style="display:flex;gap:2px">${(window.PROFILE_ICONS || ['user','home','work']).slice(0,8).map((ic) => `<button type="button" data-picon="${esc(p.id)}" data-val="${ic}" style="width:24px;height:24px;border-radius:5px;border:1px solid ${p.icon === ic ? 'var(--accent)' : 'transparent'};background:${p.icon === ic ? 'var(--accent-weak)' : 'transparent'};color:var(--text-muted);display:grid;place-items:center;padding:0">${icon(ic)}</button>`).join('')}</span>
-            </div>
+    ${pageHead(t('settings.prof_title'), t('settings.prof_desc'))}
+    ${sec('sec-profiles', t('settings.prof_title'), card(profs.map((p) => `
+      <div class="prof-row" data-profcard="${esc(p.id)}">
+        <div class="prof-ava" style="background:${esc(p.color || '#7ea6e0')}">${icon(p.icon || 'user')}</div>
+        <div class="prof-info">
+          <div class="prof-top">
+            <input type="text" data-pname="${esc(p.id)}" value="${esc(p.name)}">
+            ${p.id === active ? `<span class="badge">${esc(t('common.active'))}</span>` : ''}
           </div>
-          <div class="acts">
-            <button class="btn" data-psave="${esc(p.id)}">${esc(t('common.save'))}</button>
-            ${p.id !== active ? `<button class="btn primary" data-pswitch="${esc(p.id)}">${esc(t('settings.prof_switch'))}</button>` : ''}
-            <button class="btn" data-popen="${esc(p.id)}" title="${esc(t('settings.prof_newwin'))}">${icon('split')}</button>
-            ${profs.length > 1 ? `<button class="btn danger" data-pdel="${esc(p.id)}" title="${esc(t('common.delete'))}">${icon('trash')}</button>` : ''}
+          <div class="pick-row">
+            <span class="sw-row">${P_COLORS.map((c) => `<button type="button" class="sw-dot ${p.color === c ? 'on' : ''}" data-pcolor="${esc(p.id)}" data-val="${esc(c)}" style="background:${esc(c)}"></button>`).join('')}</span>
+            <span class="ic-row">${pIcons.slice(0, 8).map((ic) => `<button type="button" class="ic-dot ${p.icon === ic ? 'on' : ''}" data-picon="${esc(p.id)}" data-val="${ic}">${icon(ic)}</button>`).join('')}</span>
           </div>
-        </div>`).join('')}
-    </div>
-    <h2>${esc(t('settings.prof_create'))}</h2>
-    <div class="f col">
-      <div class="ctl" style="flex-wrap:wrap">
-        <input type="text" id="newpname" placeholder="${esc(t('settings.prof_name_ph'))}" style="width:220px">
-        <select id="newpcolor">${P_COLORS.map((c) => `<option value="${c}">${c}</option>`).join('')}</select>
-        <select id="newpicon">${(window.PROFILE_ICONS || ['user','home','work']).map((ic) => `<option value="${ic}">${ic}</option>`).join('')}</select>
-        <button class="btn primary" data-do="profile_create">${esc(t('settings.prof_create_btn'))}</button>
+        </div>
+        <div class="acts" style="display:flex;gap:6px;flex:none">
+          <button type="button" class="btn" data-psave="${esc(p.id)}">${esc(t('common.save'))}</button>
+          ${p.id !== active ? `<button type="button" class="btn primary" data-pswitch="${esc(p.id)}">${esc(t('settings.prof_switch'))}</button>` : ''}
+          <button type="button" class="icon-btn" data-popen="${esc(p.id)}" title="${esc(t('settings.prof_newwin'))}">${icon('split')}</button>
+          ${profs.length > 1 ? `<button type="button" class="icon-btn" data-pdel="${esc(p.id)}" title="${esc(t('common.delete'))}">${icon('trash')}</button>` : ''}
+        </div>
+      </div>`).join('')))}
+    ${sec('', t('settings.prof_create'), card(`
+      <div class="row">
+        <label>${esc(t('settings.prof_create'))}</label>
+        <div class="ctl">
+          <div class="prof-ava" style="background:${esc(newProfColor)};width:28px;height:28px">${icon(newProfIcon)}</div>
+          <input type="text" id="newpname" placeholder="${esc(t('settings.prof_name_ph'))}" style="width:210px">
+          <button type="button" class="btn primary" data-do="profile_create">${esc(t('settings.prof_create_btn'))}</button>
+        </div>
       </div>
-    </div>`;
+      <div class="row"><label>${esc(t('settings.prof_color_lbl'))}</label><div class="sw-row">${P_COLORS.map((c) => `<button type="button" class="sw-dot ${newProfColor === c ? 'on' : ''}" data-newpc="${esc(c)}" style="background:${esc(c)}"></button>`).join('')}</div></div>
+      <div class="row"><label>${esc(t('settings.prof_icon_lbl'))}</label><div class="ic-row">${pIcons.map((ic) => `<button type="button" class="ic-dot ${newProfIcon === ic ? 'on' : ''}" data-newpi="${ic}">${icon(ic)}</button>`).join('')}</div></div>
+    `))}`;
   },
-  keys: () => `
-    <h1>${esc(t('settings.keys_title'))}</h1>
-    <p class="fdesc">${esc(t('settings.keys_desc'))}</p>
-    <table class="keys">${D.actions.map((a) => `
-      <tr><td>${esc(a.label)}</td><td>${(cfg.keybindings[a.id] || []).map((k, i) => `<span class="chip">${esc(k)}<button data-delkey="${a.id}" data-i="${i}" title="${esc(t('common.remove'))}">${icon('x')}</button></span>`).join('')}
-      ${recording === a.id ? `<span class="chip rec">${esc(t('settings.keys_rec'))}</span>` : `<button class="add" data-addkey="${a.id}">${esc(t('common.add'))}</button>`}</td></tr>`).join('')}
-    </table>
-    <div class="btns"><button class="btn" data-do="settings_reset_keys">${esc(t('settings.keys_reset'))}</button></div>`,
+
+  keys: () => {
+    const q = keyFilter.trim().toLowerCase();
+    const groups = { tabs: [], nav: [], split: [], ui: [], tools: [], other: [] };
+    for (const a of D.actions || []) {
+      const binds = (cfg.keybindings[a.id] || []).join(' ').toLowerCase();
+      if (q && !a.label.toLowerCase().includes(q) && !a.id.toLowerCase().includes(q) && !binds.includes(q)) continue;
+      groups[keyCategory(a.id)].push(a);
+    }
+    const order = [
+      ['tabs', 'settings.keys_cat_tabs'],
+      ['nav', 'settings.keys_cat_nav'],
+      ['split', 'settings.keys_cat_split'],
+      ['ui', 'settings.keys_cat_ui'],
+      ['tools', 'settings.keys_cat_tools'],
+      ['other', 'settings.keys_cat_other'],
+    ];
+    const blocks = order.filter(([k]) => groups[k].length).map(([k, lk]) => sec('', t(lk), card(`<table class="keys">${groups[k].map((a) => `
+      <tr><td>${esc(a.label)}</td><td>${(cfg.keybindings[a.id] || []).map((kb, i) => `<span class="chip">${esc(kb)}<button type="button" data-delkey="${a.id}" data-i="${i}" title="${esc(t('common.remove'))}">${icon('x')}</button></span>`).join('')}
+      ${recording === a.id ? `<span class="chip rec">${esc(t('settings.keys_rec'))}</span>` : `<button type="button" class="add-key" data-addkey="${a.id}">${esc(t('common.add'))}</button>`}</td></tr>`).join('')}</table>`))).join('');
+    return `
+    ${pageHead(t('settings.keys_title'), t('settings.keys_desc'), `<button type="button" class="btn" data-do="settings_reset_keys">${esc(t('settings.keys_reset'))}</button>`)}
+    <div id="sec-keys" class="btns"><input type="search" id="keys-filter" value="${esc(keyFilter)}" placeholder="${esc(t('settings.keys_search_ph'))}" style="width:min(320px,100%)"></div>
+    ${blocks || card(`<div class="empty">${esc(t('settings.search_empty'))}</div>`)}`;
+  },
+
   adblock: () => `
-    <h1>${esc(t('settings.ab_title'))}</h1>
-    <div class="note">${esc(t('settings.ab_stats', { count: (D.adblock_total || 0).toLocaleString(fmtLocale()) }))}</div>
-    ${sw('adblock.enabled', esc(t('settings.ab_enabled')), esc(t('settings.ab_enabled_desc')))}
-    ${sw('adblock.cosmetic', esc(t('settings.ab_cosmetic')), esc(t('settings.ab_cosmetic_desc')))}
-    ${num('adblock.update_interval_hours', esc(t('settings.ab_interval')), esc(t('settings.ab_interval_desc')))}
-    <h2>${esc(t('settings.ab_lists'))}</h2>
-    <div class="f col"><label>${esc(t('settings.ab_lists_label'))}<small>${esc(t('settings.ab_lists_desc'))}</small></label>
-    <textarea rows="8" id="lists">${esc(cfg.adblock.lists.join('\n'))}</textarea></div>
-    <div class="btns">${EXTRA_LISTS.map(([n, u]) => `<button class="btn" data-addlist="${esc(u)}" ${cfg.adblock.lists.includes(u) ? 'disabled' : ''}>${icon('plus')}${esc(n)}</button>`).join('')}</div>
-    <div class="btns"><button class="btn primary" data-do="adblock_update" ${D.adblock_building ? 'disabled' : ''}>${esc(D.adblock_building ? t('settings.ab_updating') : t('settings.ab_update_now'))}</button></div>
-    ${D.adblock_report ? `<div class="report">${esc(D.adblock_report)}</div>` : ''}
-    <h2>${esc(t('settings.ab_custom'))}</h2>
-    <div class="f col"><label>${esc(t('settings.ab_custom_label'))}<small>${esc(t('settings.ab_custom_desc'))}</small></label>
-    <textarea rows="6" id="rules" placeholder="||tracker.example^">${esc(cfg.adblock.custom_rules)}</textarea></div>
-    <div class="f col"><label>${esc(t('settings.ab_allow'))}<small>${esc(t('settings.ab_allow_desc'))}</small></label>
-    <textarea rows="4" id="allow">${esc(cfg.adblock.allowlist.join('\n'))}</textarea></div>
-    <h2>${esc(t('settings.ab_exceptions'))}</h2>
-    ${(cfg.adblock.exceptions || []).length
-      ? (cfg.adblock.exceptions || []).map((x, i) => `<div class="f"><label>${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<small>${esc(t('settings.ab_ex_site', { host: x.page_host || t('settings.ab_ex_all') }))}</small></label><button class="btn danger" data-delex="${i}">${esc(t('common.remove'))}</button></div>`).join('')
-      : `<div class="note">${esc(t('settings.ab_ex_none'))}</div>`}`,
+    ${pageHead(t('settings.ab_title'), '', `<button type="button" class="btn primary" data-do="adblock_update" ${D.adblock_building ? 'disabled' : ''}>${esc(D.adblock_building ? t('settings.ab_updating') : t('settings.ab_update_now'))}</button>`)}
+    ${card(`<div class="card-pad stat-bar">
+      <div><div class="stat-num">${(D.adblock_total || 0).toLocaleString(fmtLocale())}</div><div class="note" style="margin-top:4px">${esc(t('settings.ab_stats', { count: (D.adblock_total || 0).toLocaleString(fmtLocale()) }))}</div></div>
+    </div>`)}
+    ${sec('sec-adblock', t('settings.ab_protect_sec'), card(`
+      ${sw('adblock.enabled', esc(t('settings.ab_enabled')), esc(t('settings.ab_enabled_desc')))}
+      ${sw('adblock.cosmetic', esc(t('settings.ab_cosmetic')), esc(t('settings.ab_cosmetic_desc')))}
+      ${num('adblock.update_interval_hours', esc(t('settings.ab_interval')), esc(t('settings.ab_interval_desc')))}
+    `))}
+    ${sec('', t('settings.ab_lists'), card(`
+      <div class="row col"><label>${esc(t('settings.ab_lists_label'))}<small>${esc(t('settings.ab_lists_desc'))}</small></label>
+        <textarea rows="7" id="lists">${esc(cfg.adblock.lists.join('\n'))}</textarea></div>
+      <div class="row col"><label>${esc(t('settings.ab_add_list'))}</label><div class="btns">${EXTRA_LISTS.map(([n, u]) => `<button type="button" class="btn" data-addlist="${esc(u)}" ${cfg.adblock.lists.includes(u) ? 'disabled' : ''}>${icon('plus')}${esc(n)}</button>`).join('')}</div></div>
+      ${D.adblock_report ? `<div class="row col"><div class="report">${esc(D.adblock_report)}</div></div>` : ''}
+    `))}
+    ${sec('', t('settings.ab_custom'), card(`
+      <div class="row col"><label>${esc(t('settings.ab_custom_label'))}<small>${esc(t('settings.ab_custom_desc'))}</small></label><textarea rows="5" id="rules" placeholder="||tracker.example^">${esc(cfg.adblock.custom_rules)}</textarea></div>
+      <div class="row col"><label>${esc(t('settings.ab_allow'))}<small>${esc(t('settings.ab_allow_desc'))}</small></label><textarea rows="4" id="allow">${esc(cfg.adblock.allowlist.join('\n'))}</textarea></div>
+    `))}
+    ${sec('', t('settings.ab_exceptions'), card((cfg.adblock.exceptions || []).length
+      ? (cfg.adblock.exceptions || []).map((x, i) => `<div class="row"><label>${esc(x.domain)}${x.kind ? ` (${esc(x.kind)})` : ''}<small>${esc(t('settings.ab_ex_site', { host: x.page_host || t('settings.ab_ex_all') }))}</small></label><button type="button" class="btn danger" data-delex="${i}">${esc(t('common.remove'))}</button></div>`).join('')
+      : `<div class="empty">${esc(t('settings.ab_ex_none'))}</div>`))}`,
+
   extensions: () => `
-    <h1>${esc(t('settings.ext_title'))}</h1>
-    <div class="inline"><input id="extin" placeholder="${esc(t('settings.ext_ph'))}">
-    <button class="btn primary" data-do="ext_install">${esc(t('settings.ext_install'))}</button></div>
-    <div class="note">${esc(t('settings.ext_note'))}</div>
-    <div class="btns"><button class="btn" data-do="ext_reinstall_defaults">${esc(t('settings.ext_reinstall'))}</button></div>
-    ${D.extensions.length ? D.extensions.map((e) => `
-      <div class="ext">${e.meta.icon ? `<img src="${e.meta.icon}">` : `<div class="noicon">${icon('puzzle')}</div>`}
-        <div class="info"><div>${esc(e.name)} <span class="ds" style="display:inline">${esc(e.meta.version || '')}</span></div>
+    ${pageHead(t('settings.ext_title'), '', `<button type="button" class="btn" data-do="ext_reinstall_defaults">${esc(t('settings.ext_reinstall'))}</button>`)}
+    ${sec('sec-extensions', t('settings.ext_install_sec'), card(`<div class="card-pad" style="display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;gap:8px"><input id="extin" type="text" placeholder="${esc(t('settings.ext_ph'))}" style="flex:1"><button type="button" class="btn primary" data-do="ext_install">${esc(t('settings.ext_install'))}</button></div>
+      <div class="note">${esc(t('settings.ext_note'))}</div>
+    </div>`))}
+    ${sec('', t('settings.ext_installed_sec'), card(D.extensions.length ? D.extensions.map((e) => `
+      <div class="ext-row">${e.meta.icon ? `<img src="${e.meta.icon}">` : `<div class="noicon">${icon('puzzle')}</div>`}
+        <div class="info"><div class="name">${esc(e.name)} <span class="ds" style="display:inline;font-weight:400">${esc(e.meta.version || '')}</span></div>
         <div class="ds" title="${esc(e.meta.description)}">${esc(e.meta.dir ? (e.meta.description || e.id) : t('settings.ext_builtin'))}</div></div>
-        <div class="acts">${e.meta.options ? `<button class="btn" data-extopt="${esc(e.id)}">${esc(t('settings.ext_options'))}</button>` : ''}
-        ${e.meta.dir ? `<button class="btn danger" data-extrm="${esc(e.id)}">${esc(t('common.delete'))}</button>` : ''}
+        <div class="acts">${e.meta.options ? `<button type="button" class="btn" data-extopt="${esc(e.id)}">${esc(t('settings.ext_options'))}</button>` : ''}
+        ${e.meta.dir ? `<button type="button" class="btn danger" data-extrm="${esc(e.id)}">${esc(t('common.delete'))}</button>` : ''}
         <label class="switch"><input type="checkbox" data-exttoggle="${esc(e.id)}" ${e.enabled ? 'checked' : ''}><span></span></label></div>
-      </div>`).join('') : `<div class="empty">${esc(t('settings.ext_none'))}</div>`}`,
+      </div>`).join('') : `<div class="empty">${esc(t('settings.ext_none'))}</div>`))}`,
+
+  system: () => `
+    ${pageHead(t('settings.sys_title'), t('settings.sys_desc'))}
+    ${sec('sec-gpu', t('settings.beh_gpu'), card(`
+      <div class="card-pad" ${D.gpu_restart_needed ? 'style="border-bottom:1px solid var(--row-sep)"' : ''}><div class="tile-grid">
+        <button type="button" class="pcard ${cfg.gpu_preference === 'auto' ? 'on' : ''}" data-setval="gpu_preference" data-val="auto"><strong>${esc(t('settings.gpu_auto'))}</strong><small>${esc(t('settings.gpu_auto_d'))}</small></button>
+        <button type="button" class="pcard ${cfg.gpu_preference === 'low_power' ? 'on' : ''}" data-setval="gpu_preference" data-val="low_power"><strong>${esc(t('settings.gpu_low'))}</strong><small>${esc(t('settings.gpu_low_d'))}</small></button>
+        <button type="button" class="pcard ${cfg.gpu_preference === 'high_performance' ? 'on' : ''}" data-setval="gpu_preference" data-val="high_performance"><strong>${esc(t('settings.gpu_high'))}</strong><small>${esc(t('settings.gpu_high_d'))}</small></button>
+      </div></div>
+      ${D.gpu_restart_needed ? `<div class="row"><label style="color:var(--ui-accent,var(--accent))">${esc(t('settings.gpu_restart'))}<small>${esc(t('settings.gpu_restart_desc'))}</small></label><button type="button" class="btn primary" data-do="restart_app">${esc(t('common.restart_now'))}</button></div>` : ''}
+    `, D.gpu_restart_needed ? 'alert-card' : ''), t('settings.beh_gpu_desc'))}
+    ${sec('sec-engine', t('settings.sys_engine_sec'), card(`
+      ${sw('smooth_scrolling', esc(t('settings.smooth')), esc(t('settings.smooth_desc')))}
+      ${sw('force_dark_pages', esc(t('settings.force_dark')), esc(t('settings.force_dark_desc')))}
+      ${text('user_agent', esc(t('settings.ua')), esc(t('settings.ua_desc')))}
+      ${text('extra_browser_args', esc(t('settings.args')), esc(t('settings.args_desc')), '--lang=fr')}
+    `))}
+    ${sec('sec-data', t('settings.data_ram_sec'), card(`
+      ${sw('low_memory_hidden_tabs', esc(t('settings.data_low_mem')), esc(t('settings.data_low_mem_desc')))}
+      ${num('sleep_after_minutes', esc(t('settings.data_sleep')), esc(t('settings.data_sleep_desc')))}
+    `))}
+    ${sec('', t('settings.data_manage_sec'), card(`<div class="card-pad" style="display:flex;flex-direction:column;gap:12px">
+      <div class="btns">
+        <button type="button" class="btn" data-do="clear_history">${esc(t('settings.data_clear_hist'))}</button>
+        <button type="button" class="btn danger" data-do="clear_data">${esc(t('settings.data_clear_all'))}</button>
+        <button type="button" class="btn" data-do="open_profile">${esc(t('settings.data_open_prof'))}</button>
+        <button type="button" class="btn danger" data-do="settings_reset_all">${esc(t('settings.data_reset'))}</button>
+      </div>
+      <div class="note">${esc(t('settings.data_profile_lbl'))} <code>${esc(D.profile_dir)}</code></div>
+    </div>`))}`,
+
   css: () => `
-    <h1>${esc(t('settings.css_title'))}</h1>
-    <div class="doc-banner">
-      <div class="info"><strong>${esc(t('settings.css_doc_title'))}</strong><small>${esc(t('settings.css_doc_desc'))}</small></div>
-      <button type="button" class="btn" data-doc-url="https://github.com/lirysm/ferrum/blob/main/CUSTOM-CSS.md">${icon('external')}<span>${esc(t('settings.css_doc_btn'))}</span></button>
-    </div>
-    <div class="f col"><label>${esc(t('settings.css_chrome'))}<small>#sidebar, .tab, .tab.active, .folder, .fhead, .frame, .toolbar, .url, .ess, #footer · --accent, --bg, --surface, --radius…</small></label>
-      <textarea rows="12" id="uchrome" spellcheck="false" placeholder=".tab.active { font-weight: 600; }">${esc(D.user_chrome)}</textarea></div>
-    <div class="f col"><label>${esc(t('settings.css_content'))}</label>
-      <textarea rows="10" id="ucontent" spellcheck="false">${esc(D.user_content)}</textarea></div>
-    <div class="btns"><button class="btn primary" data-do="css_save">${esc(t('common.save'))}</button></div>`,
-  data: () => `
-    <h1>${esc(t('settings.data_title'))}</h1>
-    <p class="fdesc">${esc(t('settings.data_desc'))}</p>
-    ${sw('low_memory_hidden_tabs', esc(t('settings.data_low_mem')), esc(t('settings.data_low_mem_desc')))}
-    ${num('sleep_after_minutes', esc(t('settings.data_sleep')), esc(t('settings.data_sleep_desc')))}
-    <div class="btns">
-      <button class="btn" data-do="clear_history">${esc(t('settings.data_clear_hist'))}</button>
-      <button class="btn danger" data-do="clear_data">${esc(t('settings.data_clear_all'))}</button>
-      <button class="btn" data-do="open_profile">${esc(t('settings.data_open_prof'))}</button>
-      <button class="btn danger" data-do="settings_reset_all">${esc(t('settings.data_reset'))}</button>
-    </div>
-    <div class="note">${esc(t('settings.data_profile_lbl'))} <code>${esc(D.profile_dir)}</code></div>`,
+    ${pageHead(t('settings.css_title'), t('settings.css_desc'), `<button type="button" class="btn primary" data-do="css_save">${esc(t('common.save'))}</button>`)}
+    ${card(`<div class="card-pad doc-banner"><div><strong>${esc(t('settings.css_doc_title'))}</strong><small>${esc(t('settings.css_doc_desc'))}</small></div>
+      <button type="button" class="btn" data-doc-url="https://github.com/lirysm/ferrum/blob/main/CUSTOM-CSS.md">${icon('external')}<span>${esc(t('settings.css_doc_btn'))}</span></button></div>`)}
+    ${sec('sec-css', t('settings.css_chrome'), card(`<div class="card-pad">
+      <div class="note" style="margin-bottom:8px">#sidebar, .tab, .tab.active, .folder, .frame, .toolbar, #addr, .item, .tsep · --accent, --bg, --surface, --pal-bg-eff…</div>
+      <textarea rows="12" id="uchrome" spellcheck="false" placeholder=".tab.active { font-weight: 600; }">${esc(D.user_chrome)}</textarea>
+    </div>`))}
+    ${sec('', t('settings.css_content'), card(`<div class="card-pad">
+      <textarea rows="9" id="ucontent" spellcheck="false">${esc(D.user_content)}</textarea>
+    </div>`))}`,
 };
 
 function render(animate = false) {
   if (!D) return;
   if (!S[section]) section = 'appearance';
-  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.dataset.s === section));
+  document.querySelectorAll('.nav-item').forEach((a) => a.classList.toggle('on', a.dataset.s === section));
   const m = $('#main');
   m.innerHTML = S[section]();
   if (animate) { m.classList.remove('fade'); void m.offsetWidth; m.classList.add('fade'); }
+  if (pendingScrollId) {
+    const id = pendingScrollId;
+    pendingScrollId = null;
+    requestAnimationFrame(() => {
+      const target = document.getElementById(id);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash');
+        setTimeout(() => target.classList.remove('flash'), 1200);
+      }
+    });
+  }
 }
 
-$('#nav').addEventListener('click', (e) => {
-  const a = e.target.closest('[data-s]');
-  if (!a) return;
-  section = a.dataset.s;
+function goTo(secName, scrollId = null) {
+  section = S[secName] ? secName : 'appearance';
+  pendingScrollId = scrollId;
   history.replaceState(null, '', '#' + section);
   render(true);
-  window.scrollTo(0, 0);
+  if (!scrollId) window.scrollTo(0, 0);
+}
+
+// Recherche globale
+function updateSearch(q) {
+  const sr = $('#search-results');
+  const groups = $('#nav-groups');
+  const clr = $('#set-search-clr');
+  q = (q || '').trim().toLowerCase();
+  clr.classList.toggle('show', !!q);
+  if (!q) {
+    sr.classList.remove('show');
+    sr.innerHTML = '';
+    groups.style.display = '';
+    return;
+  }
+  const hits = SEARCH_INDEX().filter(([secKey, , title, kw]) =>
+    title.toLowerCase().includes(q) || kw.toLowerCase().includes(q) || secKey.includes(q)
+  );
+  groups.style.display = 'none';
+  sr.classList.add('show');
+  if (!hits.length) {
+    sr.innerHTML = `<div class="sr-empty">${esc(t('settings.search_empty'))}</div>`;
+    return;
+  }
+  sr.innerHTML = hits.map(([sKey, elId, title]) => {
+    const sLbl = $('#na_' + sKey) ? $('#na_' + sKey).textContent : sKey;
+    return `<button type="button" class="sr-item" data-jump="${esc(sKey)}:${esc(elId)}"><strong>${esc(title)}</strong><small>${esc(sLbl)}</small></button>`;
+  }).join('');
+}
+
+$('#set-search').addEventListener('input', (e) => updateSearch(e.target.value));
+$('#set-search-clr').addEventListener('click', () => { $('#set-search').value = ''; updateSearch(''); $('#set-search').focus(); });
+
+$('#nav').addEventListener('click', (e) => {
+  const jump = e.target.closest('[data-jump]');
+  if (jump) {
+    e.preventDefault();
+    const [sk, id] = jump.dataset.jump.split(':');
+    goTo(sk, id || null);
+    return;
+  }
+  const a = e.target.closest('[data-s]');
+  if (!a) return;
+  e.preventDefault();
+  goTo(a.dataset.s, null);
 });
-window.addEventListener('hashchange', () => { section = location.hash.slice(1); render(); });
+window.addEventListener('hashchange', () => {
+  const [sk, id] = parseHash(location.hash);
+  goTo(sk, id);
+});
 
 $('#main').addEventListener('input', (e) => {
   const el = e.target;
@@ -1136,7 +1567,7 @@ $('#main').addEventListener('input', (e) => {
     document.querySelectorAll(`[data-bind="${path}"]`).forEach((o) => { if (o !== el) o.value = o.type === 'color' ? toHex(v) : v; });
     if (/^theme\.(accent|bg|surface|surface_hover|text|text_muted|border|mode)$/.test(path)) cfg.theme.name = 'Personnalisé';
     if (path.startsWith('theme.scrollbar_')) syncScrollbarVars();
-    if (path === 'settings_same_background' || path === 'link_sidebar_background' || path === 'newtab.show_notes' || path === 'newtab.show_custom_widget') render();
+    if (path === 'settings_same_background' || path === 'link_sidebar_background' || path === 'newtab.show_notes' || path === 'newtab.show_custom_widget' || path === 'palette.transparent') render();
     if (path === 'newtab.greeting') {
       const gp = $('#greet-preview');
       const gw = $('#greet-prev-wrap');
@@ -1146,55 +1577,60 @@ $('#main').addEventListener('input', (e) => {
     const lp = $('#live-preview');
     if (lp) lp.innerHTML = miniWin(cfg.theme);
     const pp = $('#pal-pv-wrap');
-    if (pp && path.startsWith('palette.')) pp.innerHTML = renderPalettePreviewHTML();
+    if (pp && path.startsWith('palette.')) {
+      pp.innerHTML = renderPalettePreviewHTML();
+      if (path === 'palette.url_separator') {
+        document.querySelectorAll('[data-sep]').forEach((b) => b.classList.toggle('on', b.dataset.sep === v));
+      }
+    }
     return;
   }
-  if (el.id === 'font-search') {
-    fontFilter = el.value;
-    const fl = $('#font-list');
-    if (fl) fl.innerHTML = renderFontListHTML();
+  if (el.id === 'font-search') { fontFilter = el.value; const fl = $('#font-list'); if (fl) fl.innerHTML = renderFontListHTML(); return; }
+  if (el.id === 'keys-filter') {
+    const pos = el.selectionStart;
+    keyFilter = el.value;
+    render();
+    const nf = $('#keys-filter'); if (nf) { nf.focus(); try { nf.setSelectionRange(pos, pos); } catch {} }
     return;
   }
-  if (el.dataset.sdTitle != null) {
-    const i = Number(el.dataset.sdTitle);
-    if (cfg.speed_dial[i]) { cfg.speed_dial[i].title = el.value; queueSave(); }
-    return;
-  }
-  if (el.dataset.sdUrl != null) {
-    const i = Number(el.dataset.sdUrl);
-    if (cfg.speed_dial[i]) { cfg.speed_dial[i].url = el.value; queueSave(); }
-    return;
-  }
+  if (el.dataset.sdTitle != null) { const i = Number(el.dataset.sdTitle); if (cfg.speed_dial[i]) { cfg.speed_dial[i].title = el.value; queueSave(); } return; }
+  if (el.dataset.sdUrl != null) { const i = Number(el.dataset.sdUrl); if (cfg.speed_dial[i]) { cfg.speed_dial[i].url = el.value; queueSave(); } return; }
   if (el.id === 'lists') { cfg.adblock.lists = el.value.split('\n').map((s) => s.trim()).filter(Boolean); queueSave(); }
   if (el.id === 'rules') { cfg.adblock.custom_rules = el.value; queueSave(); }
   if (el.id === 'allow') { cfg.adblock.allowlist = el.value.split('\n').map((s) => s.trim()).filter(Boolean); queueSave(); }
 });
+
 $('#main').addEventListener('change', (e) => {
   if (e.target.id === 'engine' && e.target.value) {
     cfg.search_url = e.target.value;
     cfg.search_name = e.target.selectedOptions[0].textContent;
     queueSave(); render();
   }
-  const t = e.target.dataset.exttoggle;
-  if (t) send('ext_toggle', { id: t, enabled: e.target.checked });
+  const tgl = e.target.dataset.exttoggle;
+  if (tgl) send('ext_toggle', { id: tgl, enabled: e.target.checked });
 });
+
 $('#main').addEventListener('click', (e) => {
-  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel],[data-setval],[data-density],[data-vchip],[data-sd-del],[data-doc-url],[data-pickfont],[data-sbpreset],[data-ord]');
+  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel],[data-setval],[data-density],[data-vchip],[data-sd-del],[data-doc-url],[data-pickfont],[data-sbpreset],[data-ord],[data-sep],[data-newpc],[data-newpi]');
   if (!el) return;
   const d = el.dataset;
-  if (d.pickfont) {
-    const f = d.pickfont;
-    cfg.theme.font_family = `"${f.replace(/"/g, '')}", system-ui, sans-serif`;
-    queueSave();
+  if (d.sep != null) {
+    set('palette.url_separator', d.sep);
     render();
+  } else if (d.newpc) {
+    newProfColor = d.newpc;
+    render();
+  } else if (d.newpi) {
+    newProfIcon = d.newpi;
+    render();
+  } else if (d.pickfont) {
+    cfg.theme.font_family = `"${d.pickfont.replace(/"/g, '')}", system-ui, sans-serif`;
+    queueSave(); render();
   } else if (d.do === 'font_default') {
     cfg.theme.font_family = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
-    fontFilter = '';
-    queueSave();
-    render();
+    fontFilter = ''; queueSave(); render();
   } else if (d.do === 'font_adv') {
-    fontAdvOpen = !fontAdvOpen;
-    render();
+    fontAdvOpen = !fontAdvOpen; render();
   } else if (d.sbpreset) {
     const p = {
       std: { scrollbar_width: 8, scrollbar_radius: 8, scrollbar_opacity: 0.22, scrollbar_color: '', scrollbar_track: '' },
@@ -1206,25 +1642,19 @@ $('#main').addEventListener('click', (e) => {
   } else if (d.ord) {
     const key = d.ord === 'elem' ? 'element_order' : 'widget_order';
     const list = cfg.newtab[key];
-    const i = Number(d.i), delta = Number(d.d), j = i + delta;
+    const i = Number(d.i), j = i + Number(d.d);
     if (Array.isArray(list) && i >= 0 && j >= 0 && j < list.length) {
-      [list[i], list[j]] = [list[j], list[i]];
-      queueSave();
-      render();
+      [list[i], list[j]] = [list[j], list[i]]; queueSave(); render();
     }
   } else if (d.docUrl) {
     send('open_url', { url: d.docUrl });
   } else if (d.vchip) {
     const inp = $('#greet-inp');
     if (inp) {
-      const start = inp.selectionStart ?? inp.value.length;
-      const end = inp.selectionEnd ?? inp.value.length;
+      const start = inp.selectionStart ?? inp.value.length, end = inp.selectionEnd ?? inp.value.length;
       const next = inp.value.slice(0, start) + d.vchip + inp.value.slice(end);
-      inp.value = next;
-      cfg.newtab.greeting = next;
-      inp.focus();
-      const pos = start + d.vchip.length;
-      inp.setSelectionRange(pos, pos);
+      inp.value = next; cfg.newtab.greeting = next; inp.focus();
+      const pos = start + d.vchip.length; inp.setSelectionRange(pos, pos);
       const gw = $('#greet-prev-wrap'); if (gw) gw.style.display = next ? '' : 'none';
       const gp = $('#greet-preview'); if (gp) gp.textContent = previewGreeting(next);
       queueSave();
@@ -1232,14 +1662,10 @@ $('#main').addEventListener('click', (e) => {
   } else if (d.do === 'sd_add') {
     cfg.speed_dial.push({ title: '', url: '' });
     const idx = cfg.speed_dial.length - 1;
-    queueSave();
-    render();
-    const inp = $(`[data-sd-title="${idx}"]`);
-    if (inp) inp.focus();
+    queueSave(); render();
+    const inp = $(`[data-sd-title="${idx}"]`); if (inp) inp.focus();
   } else if (d.sdDel != null) {
-    cfg.speed_dial.splice(Number(d.sdDel), 1);
-    queueSave();
-    render();
+    cfg.speed_dial.splice(Number(d.sdDel), 1); queueSave(); render();
   } else if (d.setval) {
     let v = d.val;
     if (v === 'true') v = true;
@@ -1269,7 +1695,7 @@ $('#main').addEventListener('click', (e) => {
     if (confirm(t('settings.prof_confirm_del'))) send('profile_delete', { id: d.pdel });
   } else if (d.do === 'profile_create') {
     const name = ($('#newpname').value || '').trim();
-    if (name) send('profile_create', { name, color: $('#newpcolor').value, icon: $('#newpicon').value });
+    if (name) send('profile_create', { name, color: newProfColor, icon: newProfIcon });
   } else if (d.upload) {
     send('bg_pick', { target: d.upload });
   } else if (d.clear) {
@@ -1302,7 +1728,7 @@ $('#main').addEventListener('click', (e) => {
   }
 });
 
-// Glisser-déposer pour réorganiser les raccourcis rapides (poignée =).
+// Glisser-déposer pour les raccourcis rapides
 let sdDragIdx = null;
 $('#main').addEventListener('pointerdown', (e) => {
   const grip = e.target.closest('[data-sd-grip]');
@@ -1331,15 +1757,13 @@ $('#main').addEventListener('drop', (e) => {
   const row = e.target.closest('.sd-row');
   if (!row) return;
   e.preventDefault();
-  const target = Number(row.dataset.sdI);
-  const from = sdDragIdx;
+  const target = Number(row.dataset.sdI), from = sdDragIdx;
   sdDragIdx = null;
   document.querySelectorAll('.sd-row').forEach((r) => { r.classList.remove('dragging', 'drop-before'); r.draggable = false; });
   if (from !== target && from >= 0 && target >= 0 && from < cfg.speed_dial.length) {
     const [moved] = cfg.speed_dial.splice(from, 1);
     cfg.speed_dial.splice(target, 0, moved);
-    queueSave();
-    render();
+    queueSave(); render();
   }
 });
 $('#main').addEventListener('dragend', () => {
@@ -1347,7 +1771,6 @@ $('#main').addEventListener('dragend', () => {
   document.querySelectorAll('.sd-row').forEach((r) => { r.classList.remove('dragging', 'drop-before'); r.draggable = false; });
 });
 
-// Image de fond choisie sur le disque : envoyée à Ferrum, qui la copie dans le profil.
 $('#file').addEventListener('change', () => {
   const f = $('#file').files[0];
   if (!f || !uploadTarget) return;
@@ -1368,7 +1791,17 @@ function keyName(e) {
     Delete: 'Delete', Backspace: 'Backspace' };
   return map[c] || null;
 }
+
 document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !recording && !document.activeElement.matches('input,textarea,select')) {
+    e.preventDefault();
+    $('#set-search').focus();
+    return;
+  }
+  if (e.key === 'Escape' && document.activeElement.id === 'set-search') {
+    $('#set-search').value = ''; updateSearch(''); $('#set-search').blur();
+    return;
+  }
   if (e.target.id === 'extin' && e.key === 'Enter') { $('[data-do="ext_install"]').click(); return; }
   if (!recording) return;
   e.preventDefault(); e.stopPropagation();

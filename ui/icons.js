@@ -68,6 +68,10 @@ window.ICONS = {
   calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="1.5"/><path d="M8 3.5v3M16 3.5v3M4 10h16"/>',
   note: '<path d="M6 4.5h12A1.5 1.5 0 0 1 19.5 6v9l-4.5 4.5H6A1.5 1.5 0 0 1 4.5 18V6A1.5 1.5 0 0 1 6 4.5z"/><path d="M14.5 19.5V15h4.5M8 9.5h8M8 13h5"/>',
   external: '<path d="M14 5h5v5M19 5l-9 9M10 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14"/>',
+  palette: '<circle cx="12" cy="12" r="8"/><circle cx="9.2" cy="10" r="1"/><circle cx="12.5" cy="8.5" r="1"/><circle cx="15.2" cy="11" r="1"/><path d="M12.5 20a2.2 2.2 0 0 0 1.6-3.7c-.6-.6-.2-1.8.7-1.8h2.4"/>',
+  keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M7 13h.01M16 13h.01M9.5 14h5"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
 window.FOLDER_ICONS = ['folder', 'work', 'home', 'code', 'music', 'book', 'cart', 'star', 'globe', 'game', 'film', 'heart', 'chat'];
 window.PROFILE_ICONS = ['user', 'home', 'work', 'code', 'star', 'globe', 'game', 'heart', 'book', 'music', 'film', 'chat'];

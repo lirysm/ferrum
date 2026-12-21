@@ -108,8 +108,9 @@ Calculées automatiquement par Ferrum (`config::adaptive_sidebar_vars` + `ui/bg.
 
 | Sélecteur | Élément |
 |---|---|
-| `#addr` / `#bar` / `#q` / `#list` | Barre d'adresse et résultats |
-| `.item` / `.item.sel` / `.group` | Ligne de suggestion et en-tête de groupe |
+| `#addr` / `#bar` / `#q` / `#mode` / `#list` | Barre d'adresse, étiquette de mode et résultats |
+| `.item` / `.item.sel` / `.itxt` / `.tsep` / `.group` | Ligne de suggestion, conteneur texte/URL, séparateur et en-tête de groupe |
+| `--pal-bg-eff`, `--pal-bw`, `--pal-border`, `--pal-accent`, `--pal-text`, `--pal-muted`, `--pal-icon`, `--pal-url-color`, `--pal-url-size`, `--pal-radius`, `--pal-font-size` | Variables CSS spécifiques à la popup de recherche (`Ctrl+T`) |
 | `#menu` / `.mi` / `.mi.sel` / `.mi.danger` | Menus contextuels et entrées |
 | `#ab` / `.abitem` / `.exchip` | Panneau de transparence du bloqueur |
 | `#bm` | Popup d'ajout/édition de favori (`Ctrl+D`) |

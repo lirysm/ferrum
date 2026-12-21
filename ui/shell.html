@@ -23,6 +23,7 @@ body {
 #edgepeek:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent), transparent); }
 #edgepeek.right:hover { background: linear-gradient(270deg, color-mix(in srgb, var(--accent) 45%, transparent), transparent); }
 body.is-overlay { background: var(--bg); }
+body.is-overlay.has-ui-bg #sidebar { background: transparent; }
 body.is-overlay #panes, body.is-overlay #strip, body.is-overlay #bmbar, body.is-overlay #updatebar, body.is-overlay #toast, body.is-overlay #edgepeek, body.is-overlay .edge, body.is-overlay #resizer { display: none !important; }
 body.is-overlay #sidebar {
   display: flex !important; position: fixed; inset: 0; left: 0 !important; width: 100% !important; height: 100% !important;
@@ -223,6 +224,8 @@ body.resizing #sidebar, body.resizing .frame { transition: none !important; }
 .frame.stitched .url { color: var(--sb-text-muted, var(--text-muted)); }
 .frame.stitched .url:hover { background: var(--sb-hover, var(--hover)); }
 .frame.stitched .url .host { color: var(--sb-text, var(--text)); }
+.frame.stitched .homebar { color: var(--sb-text-muted, var(--text-muted)); }
+.frame.stitched .homebar:hover { background: var(--sb-hover, var(--hover)); color: var(--sb-text, var(--text)); }
 .frame.stitched .ib:disabled { opacity: .42; }
 .sb-on-dark .icon, .sb-on-dark .title, .sb-on-dark .fname, .sb-on-dark .url, .sb-on-dark .homebar { filter: drop-shadow(0 1px 2px rgba(0,0,0,.55)); }
 .sb-on-light .icon, .sb-on-light .title, .sb-on-light .fname, .sb-on-light .url, .sb-on-light .homebar { filter: drop-shadow(0 1px 2px rgba(255,255,255,.7)); }
@@ -508,6 +511,7 @@ function applyTheme() {
   document.body.classList.toggle('zero-gap', !!S.zero_gap);
 
   const ubg = S.ui_bg || { value: '', dim: 0, blur: 0, linked: false };
+  document.body.classList.toggle('has-ui-bg', !!ubg.value);
   const wrap = $('#bgwrap');
   const vid = $('#bgvid');
   const bg = $('#bg');
@@ -553,6 +557,7 @@ function adaptMediaContrast() {
       value: ubg.value,
       vidEl: vid,
       dim: ubg.dim || 0,
+      blur: ubg.blur || 0,
       region: { x: rc.left + xOff, y: rc.top, w: rc.width, h: rc.height, winW, winH },
       onResult: ({ isLight }) => FerrumBg.applyAdaptiveVars(el, isLight, { needsScrim: false }),
     });

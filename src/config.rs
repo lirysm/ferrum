@@ -264,9 +264,28 @@ pub struct PaletteConfig {
     pub font_size: f64,
     pub compact: bool,
     pub bg: String,
+    /// Fond translucide (nécessite une fenêtre transparente dédiée)
+    pub transparent: bool,
+    /// Opacité du fond en mode transparent (0.08..=1.0)
+    pub bg_opacity: f64,
+    /// Flou d'arrière-plan natif Windows (Acrylic) quand `transparent` est actif
+    pub blur: bool,
     pub border_color: String,
+    pub border_width: f64,
     pub accent: String,
+    pub text_color: String,
+    pub icon_color: String,
+    pub url_color: String,
+    pub url_size: f64,
+    /// Séparateur entre titre et URL (ex. "—", "·", "|", vide = aucun)
+    pub url_separator: String,
+    /// "inline" | "below"
+    pub url_layout: String,
     pub placeholder: String,
+    /// Affiche le badge de mode à droite (« Nouvel onglet », « Commandes »…)
+    pub show_mode_badge: bool,
+    pub show_search_icon: bool,
+    pub show_group_headers: bool,
     pub show_icons: bool,
     pub show_urls: bool,
     pub show_hints: bool,
@@ -286,9 +305,22 @@ impl Default for PaletteConfig {
             font_size: 15.0,
             compact: false,
             bg: String::new(),
+            transparent: false,
+            bg_opacity: 0.78,
+            blur: true,
             border_color: String::new(),
+            border_width: 1.0,
             accent: String::new(),
+            text_color: String::new(),
+            icon_color: String::new(),
+            url_color: String::new(),
+            url_size: 12.0,
+            url_separator: "—".into(),
+            url_layout: "inline".into(),
             placeholder: String::new(),
+            show_mode_badge: false,
+            show_search_icon: true,
+            show_group_headers: true,
             show_icons: true,
             show_urls: true,
             show_hints: true,
@@ -761,6 +793,16 @@ mod tests {
         assert!(p.compact);
         assert_eq!(p.position, "upper");
         assert!(p.show_icons && p.show_tabs && p.show_bookmarks && p.show_history && p.show_commands);
+        // Rétrocompatibilité v0.2.3 -> nouveaux champs v0.3.0
+        assert!(!p.show_mode_badge);
+        assert!(!p.transparent);
+        assert_eq!(p.bg_opacity, 0.78);
+        assert!(p.blur);
+        assert_eq!(p.border_width, 1.0);
+        assert_eq!(p.url_separator, "—");
+        assert_eq!(p.url_layout, "inline");
+        assert_eq!(p.url_size, 12.0);
+        assert!(p.show_search_icon && p.show_group_headers);
 
         let ord = normalize_order(&["widgets".into(), "bad".into(), "widgets".into()], &["hero", "search", "dial", "widgets"]);
         assert_eq!(ord, vec!["widgets", "hero", "search", "dial"]);

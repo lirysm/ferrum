@@ -194,6 +194,183 @@ pub fn set_rounded_corners(wv: &WebView, radius_px: i32, round_top: bool) {
     }
 }
 
+/// Active ou désactive le fond Acrylic (flou d'arrière-plan natif Windows) sur une fenêtre
+/// popup sans bordure transparente (`palette_win`).
+/// - Ne pose jamais de `SetWindowRgn` GDI (cela casse la composition Acrylic sur Windows 11).
+/// - `blur == true` : conserve le blur-behind régional vide de `tao`, applique les coins arrondis
+///   natifs DWM et active `ACCENT_ENABLE_ACRYLICBLURBEHIND`.
+/// - `blur == false` : désactive l'acrylique et rétablit la transparence par pixel nette (sans flou),
+///   avec `border-radius` CSS anti-aliasé.
+/// Retire uniquement `WS_SYSMENU` (sans ajouter `WS_POPUP`) pour empêcher Windows 11 de dessiner
+/// un bouton de fermeture fantôme lorsque `DWMSBT_TRANSIENTWINDOW` (Acrylic) est actif.
+pub fn strip_sysmenu(hwnd: HWND) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_SYSMENU,
+    };
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if (style & WS_SYSMENU.0 as isize) != 0 {
+            let _ = SetWindowLongPtrW(hwnd, GWL_STYLE, style & !(WS_SYSMENU.0 as isize));
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
+pub fn set_window_backdrop(hwnd: HWND, blur: bool, dark: bool, radius_px: i32) {
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+    use windows::Win32::Graphics::Dwm::{
+        DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
+        DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DWMSBT_NONE, DWMSBT_TRANSIENTWINDOW, DWMWCP_DONOTROUND, DWMWCP_ROUND, DWMWCP_ROUNDSMALL,
+        DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND,
+    };
+    use windows::Win32::Graphics::Gdi::{CreateRectRgn, DeleteObject, SetWindowRgn, HRGN};
+    use windows::Win32::UI::Controls::MARGINS;
+
+    #[repr(C)]
+    struct AccentPolicy {
+        accent_state: u32,
+        accent_flags: u32,
+        gradient_color: u32,
+        animation_id: u32,
+    }
+    #[repr(C)]
+    struct WindowCompositionAttribData {
+        attrib: u32,
+        pv_data: *mut c_void,
+        cb_data: usize,
+    }
+    type SwcaFn = unsafe extern "system" fn(HWND, *mut WindowCompositionAttribData) -> i32;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
+        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *mut c_void;
+    }
+
+    static SWCA: OnceLock<Option<SwcaFn>> = OnceLock::new();
+    let swca = *SWCA.get_or_init(|| unsafe {
+        let mod_name: Vec<u16> = "user32.dll\0".encode_utf16().collect();
+        let hmod = GetModuleHandleW(mod_name.as_ptr());
+        if hmod.is_null() {
+            return None;
+        }
+        let proc = GetProcAddress(hmod, b"SetWindowCompositionAttribute\0".as_ptr());
+        if proc.is_null() {
+            None
+        } else {
+            Some(std::mem::transmute::<*mut c_void, SwcaFn>(proc))
+        }
+    });
+
+    const WCA_ACCENT_POLICY: u32 = 19;
+    const ACCENT_DISABLED: u32 = 0;
+
+    unsafe {
+        let _ = SetWindowRgn(hwnd, None, true);
+        if let Some(f) = swca {
+            let mut policy = AccentPolicy {
+                accent_state: ACCENT_DISABLED,
+                accent_flags: 0,
+                gradient_color: 0,
+                animation_id: 0,
+            };
+            let mut data = WindowCompositionAttribData {
+                attrib: WCA_ACCENT_POLICY,
+                pv_data: (&mut policy as *mut AccentPolicy).cast(),
+                cb_data: std::mem::size_of::<AccentPolicy>(),
+            };
+            let _ = f(hwnd, &mut data);
+        }
+
+        if blur {
+            strip_sysmenu(hwnd);
+            let bb = DWM_BLURBEHIND {
+                dwFlags: DWM_BB_ENABLE,
+                fEnable: false.into(),
+                hRgnBlur: HRGN::default(),
+                fTransitionOnMaximized: false.into(),
+            };
+            let _ = DwmEnableBlurBehindWindow(hwnd, &bb);
+            let margins = MARGINS {
+                cxLeftWidth: -1,
+                cxRightWidth: -1,
+                cyTopHeight: -1,
+                cyBottomHeight: -1,
+            };
+            let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+            let dark_val: i32 = if dark { 1 } else { 0 };
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &dark_val as *const _ as _,
+                std::mem::size_of_val(&dark_val) as u32,
+            );
+            let pref = if radius_px <= 0 {
+                DWMWCP_DONOTROUND
+            } else if radius_px <= 6 {
+                DWMWCP_ROUNDSMALL
+            } else {
+                DWMWCP_ROUND
+            };
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &pref as *const _ as _,
+                std::mem::size_of_val(&pref) as u32,
+            );
+            let backdrop = DWMSBT_TRANSIENTWINDOW;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                &backdrop as *const _ as _,
+                std::mem::size_of_val(&backdrop) as u32,
+            );
+        } else {
+            let backdrop = DWMSBT_NONE;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                &backdrop as *const _ as _,
+                std::mem::size_of_val(&backdrop) as u32,
+            );
+            let margins = MARGINS {
+                cxLeftWidth: 0,
+                cxRightWidth: 0,
+                cyTopHeight: 0,
+                cyBottomHeight: 0,
+            };
+            let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
+            let pref = DWMWCP_DONOTROUND;
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &pref as *const _ as _,
+                std::mem::size_of_val(&pref) as u32,
+            );
+            let region = CreateRectRgn(0, 0, -1, -1);
+            let bb = DWM_BLURBEHIND {
+                dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+                fEnable: true.into(),
+                hRgnBlur: region,
+                fTransitionOnMaximized: false.into(),
+            };
+            let _ = DwmEnableBlurBehindWindow(hwnd, &bb);
+            let _ = DeleteObject(region.into());
+        }
+    }
+}
+
 /// Indique si les animations d'interface sont activées dans les paramètres Windows.
 pub fn animations_enabled() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};

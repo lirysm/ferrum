@@ -588,6 +588,7 @@ window.ferrumHello = (d) => {
       value: n.background,
       vidEl: vid,
       dim: n.dim,
+      blur: curBlur,
       region: bgGeom && bgGeom.stitched ? { x: bgGeom.x, y: bgGeom.y, w: window.innerWidth, h: window.innerHeight, winW: bgGeom.win_w, winH: bgGeom.win_h } : null,
       onResult: ({ isLight, needsScrim }) => {
         document.body.classList.toggle('img-light', isLight);
