@@ -567,6 +567,7 @@ struct App {
     quit: bool,
     user_chrome: String,
     user_content: String,
+    system_fonts: Vec<String>,
     update: updater::UpdateStatus,
 }
 
@@ -689,8 +690,10 @@ impl App {
         let adblock = Rc::new(AdblockShared::default());
         *adblock.cfg.borrow_mut() = cfg.adblock.clone();
         *adblock.user_content.borrow_mut() = user_content.clone();
+        *adblock.scrollbar_css.borrow_mut() = if cfg.theme.scrollbar_web { config::scrollbar_css(&cfg.theme) } else { String::new() };
         let (cached, stale) = Blocker::load_cached(&profile, &cfg.adblock);
         *adblock.blocker.borrow_mut() = cached;
+        let system_fonts = wv::installed_fonts();
 
         let ext = ExtRegistry::load(&profile);
 
@@ -769,6 +772,7 @@ impl App {
             quit: false,
             user_chrome,
             user_content,
+            system_fonts,
             update: updater::UpdateStatus::new(),
         };
         if !app.private && app.cfg.adblock.enabled && stale {
@@ -912,8 +916,9 @@ impl App {
             return Layout { sidebar: R::default(), area: full, frames: vec![full], splitters: vec![], strip: None, update_bar: None, bm_bar: None, devtools: None };
         }
         let g = t.gap.max(0.0);
-        // Hors plein écran, on garde une marge pour attraper les bords et redimensionner la fenêtre.
-        let o = if self.maximized() { g } else { g.max(RESIZE_MARGIN) };
+        let zero_gap = g <= 0.001;
+        // Hors plein écran, on garde une marge pour attraper les bords et redimensionner la fenêtre (sauf à 0px).
+        let o = if zero_gap || self.maximized() { 0.0 } else { g.max(RESIZE_MARGIN) };
         let sw = match self.cfg.sidebar_mode.as_str() {
             "full" => t.sidebar_width.clamp(160.0, 600.0),
             "icons" => ICON_RAIL,
@@ -938,7 +943,7 @@ impl App {
         let left = t.sidebar_position != "right";
         let sidebar = if left { R { x: 0.0, y: 0.0, w: sw, h } } else { R { x: w - sw, y: 0.0, w: sw, h } };
         // Barre masquée : fine bande de survol qui la fait réapparaître.
-        let side = if sw > 0.0 { sw } else { o.max(6.0) };
+        let side = if sw > 0.0 { sw } else if zero_gap { 4.0 } else { o.max(6.0) };
         // Mode compact : une bande de titre (déplacement + boutons de fenêtre) remplace les barres d'outils.
         let strip_h = if self.cfg.compact { STRIP_H } else { 0.0 };
         let top = if strip_h > 0.0 { strip_h } else { o };
@@ -1058,9 +1063,13 @@ impl App {
     }
 
     /// Zone de la page dans un cadre : sous la barre d'outils, à l'intérieur de la bordure.
+    /// À `gap == 0`, seules la barre d'outils / bordure haute restent (pas de bordure gauche, droite ni basse).
     fn content_rect(&self, frame: R) -> R {
         let th = self.toolbar_h();
         let b = self.cfg.theme.pane_border.clamp(0.0, 4.0);
+        if self.cfg.theme.gap <= 0.001 {
+            return R { x: frame.x, y: frame.y + th.max(b), w: frame.w.max(10.0), h: (frame.h - th.max(b)).max(10.0) };
+        }
         R { x: frame.x + b, y: frame.y + th.max(b), w: (frame.w - 2.0 * b).max(10.0), h: (frame.h - th.max(b) - b).max(10.0) }
     }
 
@@ -1158,7 +1167,11 @@ impl App {
         };
         let scale = self.window.scale_factor();
         let b = self.cfg.theme.pane_border.clamp(0.0, 4.0);
-        let r_px = if self.fullscreen_tab.is_some() { 0 } else { ((self.cfg.theme.radius - b).max(0.0) * scale).round() as i32 };
+        let r_px = if self.fullscreen_tab.is_some() || self.cfg.theme.gap <= 0.001 {
+            0
+        } else {
+            ((self.cfg.theme.radius - b).max(0.0) * scale).round() as i32
+        };
         let round_top = self.toolbar_h() <= 0.0 || self.fullscreen_tab.is_some();
         for id in &panes {
             self.ensure_view(*id);
@@ -1876,18 +1889,25 @@ impl App {
             return r;
         }
         let (w, h) = self.logical_size();
-        let pw = (w - 40.0).min(720.0).max(300.0);
-        let ph = (h - 80.0).min(480.0).max(200.0);
+        let pc = &self.cfg.palette;
+        let pw = (w - 40.0).min(pc.width.clamp(440.0, 960.0)).max(300.0);
+        let ph = (h - 80.0).min(pc.max_height.clamp(240.0, 680.0)).max(200.0);
         let lay = self.layout();
         let cx = lay.area.x + lay.area.w / 2.0;
-        R { x: (cx - pw / 2.0).clamp(10.0, (w - pw - 10.0).max(10.0)), y: (h * 0.12).min(120.0), w: pw, h: ph }
+        let y = match pc.position.as_str() {
+            "top" => 24.0,
+            "center" => ((h - ph) / 2.0).max(20.0),
+            _ => (h * 0.12).min(120.0),
+        };
+        R { x: (cx - pw / 2.0).clamp(10.0, (w - pw - 10.0).max(10.0)), y: y.clamp(8.0, (h - ph - 8.0).max(8.0)), w: pw, h: ph }
     }
 
     fn position_palette(&self) {
         if let Some(p) = &self.palette {
             let r = self.palette_rect();
             let _ = p.set_bounds(Rect { position: LogicalPosition::new(r.x, r.y).into(), size: LogicalSize::new(r.w, r.h).into() });
-            let r_px = (self.cfg.theme.radius.max(0.0) * self.window.scale_factor()).round() as i32;
+            let rad = if self.overlay_rect.is_none() { self.cfg.palette.radius } else { self.cfg.theme.radius };
+            let r_px = (rad.max(0.0) * self.window.scale_factor()).round() as i32;
             wv::set_rounded_corners(p, r_px, true);
         }
     }
@@ -2115,6 +2135,7 @@ impl App {
             "commands": commands,
             "search_name": self.cfg.search_name,
             "theme": self.theme_vars(),
+            "palette_cfg": self.cfg.palette,
             "user_chrome": self.user_chrome,
         });
         self.present_overlay(payload);
@@ -2139,18 +2160,24 @@ impl App {
     }
 
     fn palette_query(&self, q: &str) {
-        let hist: Vec<Value> = self
-            .history
-            .search(q, 8)
-            .into_iter()
-            .map(|e| json!({"url": e.url, "title": e.title}))
-            .collect();
-        let bms: Vec<Value> = self
-            .bookmarks
-            .search(q, 5)
-            .into_iter()
-            .map(|b| json!({"url": b.url, "title": b.title}))
-            .collect();
+        let hist: Vec<Value> = if self.cfg.palette.show_history {
+            self.history
+                .search(q, 8)
+                .into_iter()
+                .map(|e| json!({"url": e.url, "title": e.title}))
+                .collect()
+        } else {
+            vec![]
+        };
+        let bms: Vec<Value> = if self.cfg.palette.show_bookmarks {
+            self.bookmarks
+                .search(q, 5)
+                .into_iter()
+                .map(|b| json!({"url": b.url, "title": b.title}))
+                .collect()
+        } else {
+            vec![]
+        };
         if let Some(p) = &self.palette {
             let _ = p.evaluate_script(&format!("palette.history({}, {}, {})", js_str(q), Value::Array(hist), Value::Array(bms)));
         }
@@ -2538,6 +2565,9 @@ impl App {
             for (k, v) in sb {
                 m.insert(k.to_string(), Value::String(v));
             }
+            for (k, v) in config::scrollbar_vars(t) {
+                m.insert(k.to_string(), Value::String(v));
+            }
         }
         obj
     }
@@ -2671,6 +2701,7 @@ impl App {
                 "title": self.session.active_tab().and_then(|a| self.session.tab(a)).map(|t| t.title.clone()).unwrap_or_default(),
             },
             "compact": self.cfg.compact,
+            "zero_gap": self.cfg.theme.gap <= 0.001,
             "toolbar_h": toolbar_h,
             "layout": self.cfg.split_layout,
             "tabs": tabs,
@@ -2826,6 +2857,7 @@ impl App {
             "profile_dir": self.profile.to_string_lossy(),
             "user_chrome": self.user_chrome,
             "user_content": self.user_content,
+            "system_fonts": self.system_fonts,
             "chromium": self.chromium,
             "theme": self.theme_vars(),
             "version": env!("CARGO_PKG_VERSION"),
@@ -2912,6 +2944,11 @@ impl App {
         }
         *self.keymap.borrow_mut() = Keymap::from_config(&self.cfg.keybindings);
         *self.adblock.cfg.borrow_mut() = self.cfg.adblock.clone();
+        *self.adblock.scrollbar_css.borrow_mut() = if self.cfg.theme.scrollbar_web {
+            config::scrollbar_css(&self.cfg.theme)
+        } else {
+            String::new()
+        };
         if old.adblock.lists != self.cfg.adblock.lists || old.adblock.custom_rules != self.cfg.adblock.custom_rules {
             self.rebuild_adblock(false);
         }
@@ -4102,6 +4139,7 @@ impl App {
             }
             "newtab_notes_set" => {
                 if let Some(text) = v["text"].as_str() {
+                    self.cfg.newtab.notes_content = text.to_string();
                     self.cfg.newtab.custom_widget_notes = text.to_string();
                     self.config_dirty = true;
                     if !self.private {
@@ -4110,6 +4148,7 @@ impl App {
                     }
                 }
             }
+            "test_palette" => self.open_palette("new"),
             "media_poll" => {
                 self.media_cache.retain(|tid, _| {
                     self.views

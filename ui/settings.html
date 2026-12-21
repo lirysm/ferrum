@@ -14,14 +14,28 @@
 #bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
 #bgvid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
 #dim { position: absolute; inset: 0; pointer-events: none; }
-body.img-dark { --text: #f5f7fa; --text-muted: #d0d7e2; --hover: rgba(255,255,255,.11); --border: rgba(255,255,255,.16); color: var(--text); }
-body.img-light { --text: #111318; --text-muted: #2d333f; --hover: rgba(0,0,0,.08); --border: rgba(0,0,0,.15); color: var(--text); }
+body.img-dark {
+  color-scheme: dark;
+  --bg: #14161b; --surface: rgba(24, 27, 34, 0.86); --surface-hover: rgba(38, 43, 54, 0.94);
+  --text: #f5f7fa; --text-muted: #c8d0de; --hover: rgba(255,255,255,.10); --press: rgba(255,255,255,.16);
+  --border: rgba(255,255,255,.18);
+  --input-bg: rgba(16, 18, 24, 0.82); --input-focus-bg: rgba(24, 27, 36, 0.96); --input-border: rgba(255,255,255,.22); --select-bg: #1b1e26;
+  color: var(--text);
+}
+body.img-light {
+  color-scheme: light;
+  --bg: #f4f6f9; --surface: rgba(255, 255, 255, 0.88); --surface-hover: rgba(232, 236, 243, 0.96);
+  --text: #111318; --text-muted: #38404e; --hover: rgba(0,0,0,.07); --press: rgba(0,0,0,.13);
+  --border: rgba(0,0,0,.18);
+  --input-bg: rgba(255, 255, 255, 0.92); --input-focus-bg: #ffffff; --input-border: rgba(0,0,0,.24); --select-bg: #ffffff;
+  color: var(--text);
+}
 body.img-dark nav { background: rgba(14, 16, 20, 0.56); backdrop-filter: blur(16px) saturate(1.15); border-right: 1px solid rgba(255,255,255,.12); }
-body.img-light nav { background: rgba(255, 255, 255, 0.68); backdrop-filter: blur(16px) saturate(1.15); border-right: 1px solid rgba(0,0,0,.10); }
+body.img-light nav { background: rgba(255, 255, 255, 0.76); backdrop-filter: blur(16px) saturate(1.15); border-right: 1px solid rgba(0,0,0,.12); }
 body.img-dark nav a, body.img-dark nav .brand { text-shadow: 0 1px 2px rgba(0,0,0,.5); }
 body.img-light nav a, body.img-light nav .brand { text-shadow: 0 1px 2px rgba(255,255,255,.65); }
-body.img-dark main { background: rgba(14, 16, 20, 0.52); backdrop-filter: blur(12px); }
-body.img-light main { background: rgba(255, 255, 255, 0.62); backdrop-filter: blur(12px); }
+body.img-dark main { background: rgba(14, 16, 20, 0.58); backdrop-filter: blur(12px); }
+body.img-light main { background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(12px); }
 .wrap { position: relative; z-index: 1; display: flex; min-height: 100vh; }
 nav { width: 200px; flex: none; padding: 26px 10px 16px 14px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1px; }
 nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; padding: 0 10px 18px; }
@@ -149,16 +163,78 @@ main.fade { animation: sectIn 180ms var(--ease-out); }
 .fdesc { font-size: 12px; color: var(--text-muted); margin: 4px 0 6px; line-height: 1.45; }
 code { font: 12px "Cascadia Mono", Consolas, monospace; }
 
-/* Puces de variables pour le message de bienvenue */
-.vchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
-.vchip {
-  height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border);
-  background: transparent; color: var(--text-muted); font: 11.5px "Cascadia Mono", Consolas, monospace;
-  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+/* Liste descriptive des variables du message de bienvenue */
+.vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin-top: 4px; }
+.vitem {
+  display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border-radius: calc(var(--radius) - 1px);
+  border: 1px solid var(--input-border, var(--border)); background: var(--input-bg, transparent);
+  color: var(--text); text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
-.vchip:hover { border-color: var(--accent); color: var(--text); background: var(--accent-weak); }
-.gprev { font-size: 12.5px; color: var(--text-muted); padding: 6px 10px; border-radius: calc(var(--radius) - 1px); background: color-mix(in srgb, var(--bg) 55%, transparent); border: 1px dashed var(--border); }
-.gprev b { color: var(--text); font-weight: 500; }
+.vitem:hover { border-color: var(--ui-accent, var(--accent)); background: var(--surface-hover); }
+.vitem code {
+  font: 11px "Cascadia Mono", Consolas, monospace; padding: 1px 5px; border-radius: 4px;
+  background: var(--hover); color: var(--text); white-space: nowrap; flex: none;
+}
+.vitem span { font-size: 11.5px; color: var(--text-muted); line-height: 1.3; }
+.gprev { font-size: 12.5px; color: var(--text-muted); padding: 8px 10px; border-radius: calc(var(--radius) - 1px); background: var(--input-bg, color-mix(in srgb, var(--bg) 55%, transparent)); border: 1px dashed var(--border); margin-top: 4px; }
+.gprev b { color: var(--text); font-weight: 500; white-space: pre-line; }
+
+/* Sélecteur de polices installées */
+.font-picker { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.font-head { display: flex; gap: 6px; align-items: center; }
+.font-head input { flex: 1; }
+.font-list {
+  max-height: 220px; overflow-y: auto; border: 1px solid var(--input-border, var(--border));
+  border-radius: calc(var(--radius) - 1px); background: var(--input-bg, var(--surface)); padding: 4px;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.font-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 5px 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left;
+}
+.font-opt:hover { background: var(--hover); }
+.font-opt.on { background: color-mix(in srgb, var(--ui-accent, var(--accent)) 20%, transparent); outline: 1px solid color-mix(in srgb, var(--ui-accent, var(--accent)) 55%, transparent); }
+.font-opt .fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.font-opt .fs { color: var(--text-muted); font-size: 12px; flex: none; }
+
+/* Aperçu de la barre de défilement */
+.sb-preview {
+  height: 76px; overflow-y: scroll; padding: 8px 12px; border-radius: calc(var(--radius) - 1px);
+  border: 1px solid var(--input-border, var(--border)); background: var(--input-bg, var(--surface));
+  font-size: 12px; color: var(--text-muted); line-height: 1.75;
+}
+
+/* Listes réordonnables (ordre des blocs et des widgets) */
+.ord-list { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+.ord-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  border-radius: calc(var(--radius) - 1px); border: 1px solid var(--input-border, var(--border));
+  background: var(--input-bg, var(--surface));
+}
+.ord-row .ord-lbl { flex: 1; font-size: 13px; color: var(--text); }
+.ord-row .btn { width: 26px; height: 24px; padding: 0; justify-content: center; }
+
+/* Aperçu de la popup de recherche (Ctrl+T) */
+.pal-preview-wrap {
+  padding: 18px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 60%, var(--surface)); margin: 6px 0 18px;
+  display: flex; justify-content: center;
+}
+.pal-pv {
+  width: min(100%, var(--pp-w, 520px)); border: 1px solid var(--pp-border, var(--border));
+  background: var(--pp-bg, var(--surface)); border-radius: var(--pp-r, 10px); overflow: hidden;
+  box-shadow: 0 12px 28px rgba(0,0,0,.28); color: var(--pp-text, var(--text));
+}
+.pal-pv-bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 42px; border-bottom: 1px solid var(--pp-border, var(--border)); font-size: var(--pp-fs, 15px); }
+.pal-pv.compact .pal-pv-bar { height: 34px; }
+.pal-pv-bar span { color: var(--pp-muted, var(--text-muted)); }
+.pal-pv-it { display: flex; align-items: center; gap: 9px; padding: 0 10px; height: 32px; font-size: 13px; }
+.pal-pv.compact .pal-pv-it { height: 25px; font-size: 12px; }
+.pal-pv-it.sel { background: color-mix(in srgb, var(--pp-acc, var(--ui-accent, var(--accent))) 20%, transparent); }
+.pal-pv-it .pt2 { color: var(--pp-muted, var(--text-muted)); font-size: 11.5px; }
+.pal-pv-it .phint { margin-left: auto; color: var(--pp-muted, var(--text-muted)); font-size: 11px; }
+.pal-pv.no-ic .pic, .pal-pv.no-url .pt2, .pal-pv.no-hint .phint { display: none; }
 
 /* Éditeur de raccourcis style YouTube Studio */
 .sd-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 12px; }
@@ -167,7 +243,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
   transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .sd-row.dragging { opacity: .45; }
-.sd-row.drop-before { box-shadow: 0 -2px 0 0 var(--accent); }
+.sd-row.drop-before { box-shadow: 0 -2px 0 0 var(--ui-accent, var(--accent)); }
 .sd-grip {
   width: 24px; height: 48px; display: grid; place-items: center; flex: none;
   color: var(--text-muted); cursor: grab; border-radius: 6px;
@@ -178,15 +254,15 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 .sd-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(140px, 0.72fr) 1fr; gap: 10px; }
 .sd-box {
   display: flex; flex-direction: column; gap: 1px; padding: 6px 12px 7px;
-  border-radius: 10px; border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
-  transition: border-color var(--dur-fast) var(--ease-out);
+  border-radius: 10px; border: 1px solid var(--input-border, var(--border));
+  background: var(--input-bg, color-mix(in srgb, var(--bg) 70%, var(--surface)));
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
-.sd-box:focus-within { border-color: color-mix(in srgb, var(--accent) 80%, var(--border)); }
+.sd-box:focus-within { background: var(--input-focus-bg, var(--surface)); border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 80%, var(--border)); }
 .sd-lbl { font-size: 11px; color: var(--text-muted); line-height: 1.25; user-select: none; }
 .sd-box input {
-  border: 0 !important; background: transparent !important; height: 22px !important; padding: 0 !important;
-  font-size: 13.5px; width: 100%; border-radius: 0 !important;
+  border: 0 !important; background: transparent !important; box-shadow: none !important; height: 22px !important; padding: 0 !important;
+  font-size: 13.5px; width: 100%; border-radius: 0 !important; color: var(--text);
 }
 .sd-del {
   width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent;
@@ -233,6 +309,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
   <a data-s="appearance" id="na_appearance">Apparence</a>
   <a data-s="layout" id="na_layout">Barre latérale et panneaux</a>
   <a data-s="home" id="na_home">Page d'accueil</a>
+  <a data-s="palette" id="na_palette">Popup de recherche</a>
   <a data-s="behavior" id="na_behavior">Recherche et démarrage</a>
   <a data-s="language" id="na_language">Langue</a>
   <a data-s="profiles" id="na_profiles">Profils</a>
@@ -261,6 +338,8 @@ let section = (location.hash || '#appearance').slice(1);
 let recording = null;
 let saveTimer = null;
 let uploadTarget = null;
+let fontFilter = '';
+let fontAdvOpen = false;
 
 let bgGeom = null;
 let curBlur = 0;
@@ -271,11 +350,44 @@ window.ferrumBgRect = (g) => {
 
 function applyNavI18n() {
   document.title = t('page.settings');
-  for (const k of ['appearance', 'layout', 'home', 'behavior', 'language', 'profiles', 'keys', 'adblock', 'extensions', 'css', 'data']) {
+  for (const k of ['appearance', 'layout', 'home', 'palette', 'behavior', 'language', 'profiles', 'keys', 'adblock', 'extensions', 'css', 'data']) {
     const el = $('#na_' + k);
     if (el) el.textContent = t('settings.nav_' + k);
   }
   $('#saved').textContent = t('common.saved');
+}
+function hexLum(hex) {
+  const m = String(hex || '').trim().match(/^#([0-9a-f]{6}|[0-9a-f]{3})$/i);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  return 0.2126 * lin(parseInt(h.slice(0, 2), 16)) + 0.7152 * lin(parseInt(h.slice(2, 4), 16)) + 0.0722 * lin(parseInt(h.slice(4, 6), 16));
+}
+function applyUiAccent(rawAccent, isLight) {
+  const r = document.documentElement.style;
+  const lum = hexLum(rawAccent);
+  let acc = rawAccent || '#7ea6e0';
+  if (isLight && lum != null && lum > 0.62) acc = '#2563eb';
+  else if (!isLight && lum != null && lum < 0.06) acc = '#7ea6e0';
+  const aLum = hexLum(acc);
+  r.setProperty('--ui-accent', acc);
+  r.setProperty('--accent-fg', aLum != null && aLum > 0.42 ? '#111318' : '#ffffff');
+}
+function syncScrollbarVars() {
+  if (!cfg || !cfg.theme) return;
+  const r = document.documentElement.style;
+  const t = cfg.theme;
+  const w = Math.max(0, Math.min(16, Number(t.scrollbar_width) ?? 8));
+  const rad = Math.max(0, Math.min(12, Number(t.scrollbar_radius) ?? 8));
+  const op = Math.max(0.05, Math.min(1, Number(t.scrollbar_opacity) ?? 0.22));
+  const hex = /^#[0-9a-f]{6}$/i.test(t.scrollbar_color || '') ? t.scrollbar_color : ( /^#[0-9a-f]{6}$/i.test(t.text || '') ? t.text : '#e4e4e4');
+  const cr = parseInt(hex.slice(1, 3), 16), cg = parseInt(hex.slice(3, 5), 16), cb = parseInt(hex.slice(5, 7), 16);
+  r.setProperty('--sbw', `${w}px`);
+  r.setProperty('--sbr', `${rad}px`);
+  r.setProperty('--sb-thumb', `rgba(${cr},${cg},${cb},${op.toFixed(2)})`);
+  r.setProperty('--sb-thumb-hover', `rgba(${cr},${cg},${cb},${Math.min(1, op + 0.16).toFixed(2)})`);
+  r.setProperty('--sb-track', (t.scrollbar_track || '').trim() || 'transparent');
 }
 window.ferrumHello = (d) => {
   if (d.i18n) { setI18n(d.i18n); applyNavI18n(); }
@@ -295,6 +407,7 @@ window.ferrumHello = (d) => {
   if (res.hasMedia) {
     document.body.classList.add('img-dark');
     document.body.classList.remove('img-light');
+    applyUiAccent(d.theme['--accent'], false);
     FerrumBg.sampleLuminance({
       value: eff.background,
       vidEl: vid,
@@ -303,10 +416,12 @@ window.ferrumHello = (d) => {
       onResult: ({ isLight }) => {
         document.body.classList.toggle('img-light', isLight);
         document.body.classList.toggle('img-dark', !isLight);
+        applyUiAccent(d.theme['--accent'], isLight);
       },
     });
   } else {
     document.body.classList.remove('img-light', 'img-dark');
+    applyUiAccent(d.theme['--accent'], d.theme['color-scheme'] === 'light');
   }
 };
 window.ferrumSettings = {
@@ -365,8 +480,9 @@ const select = (path, label, opts, h = '') => `<div class="f"><label>${label}${h
   <select data-bind="${path}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${get(path) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
 const num = (path, label, h = '') => `<div class="f"><label>${label}${help(h)}</label>
   <input type="number" min="0" data-bind="${path}" data-type="num" value="${get(path)}"></div>`;
-const color = (path, label) => `<div class="f"><label>${label}</label><div class="ctl">
-  <input type="color" data-bind="${path}" value="${esc(toHex(get(path)))}"><input type="text" data-bind="${path}" value="${esc(get(path))}"></div></div>`;
+const color = (path, label, clearable = false) => `<div class="f"><label>${label}</label><div class="ctl">
+  <input type="color" data-bind="${path}" value="${esc(toHex(get(path)))}"><input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${clearable ? 'auto' : ''}">
+  ${clearable ? `<button class="btn" data-clear="${path}" title="${esc(t('settings.bg_clear'))}">${icon('x')}</button>` : ''}</div></div>`;
 const image = (path, label, target, h = '') => `<div class="f"><label>${label}${help(h)}</label><div class="ctl">
   <input type="text" data-bind="${path}" value="${esc(get(path))}" placeholder="${esc(t('settings.bg_ph'))}" style="width:220px">
   <button class="btn" data-upload="${target}" title="${esc(t('settings.bg_pick'))}">${icon('image')}</button>
@@ -397,7 +513,7 @@ function previewGreeting(tpl) {
   const dayN = dt.getUTCDay() || 7; dt.setUTCDate(dt.getUTCDate() + 4 - dayN);
   const week = Math.ceil((((dt - new Date(Date.UTC(dt.getUTCFullYear(), 0, 1))) / 86400000) + 1) / 7);
   const prog = Math.floor(((now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400) * 100);
-  return tpl.replace(/\{([^{}]+)\}/g, (_, raw) => {
+  const replace = (raw) => {
     const k = raw.trim().toLowerCase();
     if (k === 'user') return (prof && prof.name) || 'Personnel';
     if (k === 'greeting') return g;
@@ -414,8 +530,48 @@ function previewGreeting(tpl) {
     if (k === 'blocked') return Number((D && D.adblock_total) || 0).toLocaleString(loc);
     if (k === 'tabs') return '1';
     if (k === 'version') return (D && D.version) || '';
+    if (k === 'br') return '\n';
     return `{${raw}}`;
-  });
+  };
+  return tpl.replace(/\\n/g, '\n').replace(/\{([^{}]+)\}/g, (_, raw) => replace(raw));
+}
+function primaryFontName(fam) {
+  const first = String(fam || '').split(',')[0] || '';
+  return first.trim().replace(/^["']|["']$/g, '');
+}
+function renderFontListHTML() {
+  const all = (D && D.system_fonts) || [];
+  const q = fontFilter.trim().toLowerCase();
+  const filtered = q ? all.filter((f) => f.toLowerCase().includes(q)) : all;
+  const cur = primaryFontName(cfg.theme.font_family).toLowerCase();
+  if (!filtered.length) return `<div class="note" style="padding:8px">${esc(t('settings.font_none'))}</div>`;
+  return filtered.slice(0, 250).map((f) => `
+    <button type="button" class="font-opt ${f.toLowerCase() === cur ? 'on' : ''}" data-pickfont="${esc(f)}" style="font-family:'${esc(f.replace(/'/g, "\\'"))}', system-ui, sans-serif">
+      <span class="fn">${esc(f)}</span><span class="fs">AaBbCc 123</span>
+    </button>`).join('');
+}
+function renderPalettePreviewHTML() {
+  const pc = cfg.palette || {};
+  const lum = pc.bg ? hexLum(pc.bg) : null;
+  const txt = lum != null ? (lum > 0.32 ? '#111318' : '#f5f7fa') : '';
+  const mut = lum != null ? (lum > 0.32 ? '#3d4554' : '#b7c0cf') : '';
+  const st = [
+    `--pp-w:${Math.min(580, Math.round((pc.width || 720) * 0.72))}px`,
+    `--pp-r:${pc.radius ?? 10}px`,
+    `--pp-fs:${pc.font_size ?? 15}px`,
+    pc.bg ? `--pp-bg:${esc(pc.bg)}` : '',
+    pc.border_color ? `--pp-border:${esc(pc.border_color)}` : '',
+    pc.accent ? `--pp-acc:${esc(pc.accent)}` : '',
+    txt ? `--pp-text:${txt}` : '',
+    mut ? `--pp-muted:${mut}` : '',
+  ].filter(Boolean).join(';');
+  const cls = ['pal-pv', pc.compact ? 'compact' : '', pc.show_icons === false ? 'no-ic' : '', pc.show_urls === false ? 'no-url' : '', pc.show_hints === false ? 'no-hint' : ''].filter(Boolean).join(' ');
+  const ph = pc.placeholder || t('palette.placeholder');
+  return `<div class="${cls}" style="${st}">
+    <div class="pal-pv-bar">${icon('search')}<span>${esc(ph)}</span></div>
+    <div class="pal-pv-it sel"><span class="pic">${icon('globe')}</span><span>Ferrum</span><span class="pt2">— https://github.com/lirysm/ferrum</span><span class="phint">${esc(t('palette.switch'))}</span></div>
+    <div class="pal-pv-it"><span class="pic">${icon('bookmark_fill')}</span><span>Wikipédia</span><span class="pt2">— https://fr.wikipedia.org</span><span class="phint">Ctrl+Shift+O</span></div>
+  </div>`;
 }
 
 const SEARCH = [
@@ -490,7 +646,32 @@ const S = {
     ${range('theme.gap', esc(t('settings.gap')), 0, 20, 1, 'px', esc(t('settings.gap_desc')))}
     ${range('theme.pane_border', esc(t('settings.pane_border')), 0, 3, 1, 'px', esc(t('settings.pane_border_desc')))}
     ${range('theme.font_size', esc(t('settings.font_size')), 11, 16, 1, 'px', esc(t('settings.font_size_desc')))}
-    ${text('theme.font_family', esc(t('settings.font_family')), esc(t('settings.font_family_desc')), 'Segoe UI, system-ui')}`;
+    <div class="f col">
+      <label>${esc(t('settings.font_family'))}<small>${esc(t('settings.font_picker_desc', { count: String((D.system_fonts || []).length) }))}</small></label>
+      <div class="font-picker">
+        <div class="font-head">
+          <input type="search" id="font-search" value="${esc(fontFilter)}" placeholder="${esc(t('settings.font_search_ph'))}">
+          <button type="button" class="btn" data-do="font_default">${esc(t('settings.font_reset'))}</button>
+          <button type="button" class="btn" data-do="font_adv">${esc(t('settings.font_advanced'))}</button>
+        </div>
+        <div class="font-list" id="font-list">${renderFontListHTML()}</div>
+        ${fontAdvOpen ? `<input type="text" data-bind="theme.font_family" value="${esc(get('theme.font_family'))}" placeholder="Segoe UI, system-ui">` : `<small style="color:var(--text-muted)">${esc(t('settings.font_current', { font: primaryFontName(cfg.theme.font_family) || cfg.theme.font_family }))}</small>`}
+      </div>
+    </div>
+    <h2>${esc(t('settings.sb_sec'))}</h2>
+    <p class="fdesc">${esc(t('settings.sb_sec_desc'))}</p>
+    <div class="presets">
+      <button type="button" class="preset" data-sbpreset="std">${esc(t('settings.sb_p_std'))}</button>
+      <button type="button" class="preset" data-sbpreset="thin">${esc(t('settings.sb_p_thin'))}</button>
+      <button type="button" class="preset" data-sbpreset="pill">${esc(t('settings.sb_p_pill'))}</button>
+      <button type="button" class="preset" data-sbpreset="hide">${esc(t('settings.sb_p_hide'))}</button>
+    </div>
+    ${range('theme.scrollbar_width', esc(t('settings.sb_w')), 0, 16, 1, 'px', esc(t('settings.sb_w_desc')))}
+    ${range('theme.scrollbar_radius', esc(t('settings.sb_r')), 0, 12, 1, 'px', esc(t('settings.sb_r_desc')))}
+    ${range('theme.scrollbar_opacity', esc(t('settings.sb_op')), 0.05, 1, 0.05, '%', esc(t('settings.sb_op_desc')))}
+    <div class="colors">${color('theme.scrollbar_color', esc(t('settings.sb_col')), true)}${color('theme.scrollbar_track', esc(t('settings.sb_trk')), true)}</div>
+    ${sw('theme.scrollbar_web', esc(t('settings.sb_web')), esc(t('settings.sb_web_desc')))}
+    <div class="sb-preview">${Array.from({ length: 10 }, (_, i) => `<div>${esc(t('settings.sb_sample_line', { n: String(i + 1) }))}</div>`).join('')}</div>`;
   },
   layout: () => {
     const den = curDensity();
@@ -600,10 +781,35 @@ const S = {
     ${select('devtools_dock', esc(t('settings.dt_dock')), [['bottom', t('settings.dt_bottom')], ['right', t('settings.dt_right')]], esc(t('settings.dt_dock_desc')))}`;
   },
   home: () => {
-    const vars = ['{greeting}', '{user}', '{utc}', '{time(utc+3)}', '{time(utc-5)}', '{date}', '{day}', '{week}', '{day_progress}', '{blocked}', '{tabs}', '{version}'];
+    const varDefs = [
+      ['{greeting}', 'settings.v_greeting'],
+      ['{user}', 'settings.v_user'],
+      ['{utc}', 'settings.v_utc'],
+      ['{time(utc+3)}', 'settings.v_time_plus'],
+      ['{time(utc-5)}', 'settings.v_time_minus'],
+      ['{tz}', 'settings.v_tz'],
+      ['{date}', 'settings.v_date'],
+      ['{day}', 'settings.v_day'],
+      ['{month}', 'settings.v_month'],
+      ['{year}', 'settings.v_year'],
+      ['{week}', 'settings.v_week'],
+      ['{day_progress}', 'settings.v_progress'],
+      ['{blocked}', 'settings.v_blocked'],
+      ['{tabs}', 'settings.v_tabs'],
+      ['{version}', 'settings.v_version'],
+      ['\\n', 'settings.v_newline'],
+    ];
     const sd = cfg.speed_dial || [];
-    const showCustom = !!cfg.newtab.show_custom_widget;
-    const cMode = cfg.newtab.custom_widget_mode === 'html' ? 'html' : 'notes';
+    const cStyle = cfg.newtab.clock_style || 'digital';
+    const eOrder = Array.isArray(cfg.newtab.element_order) ? cfg.newtab.element_order : ['hero', 'search', 'dial', 'widgets'];
+    const wOrder = Array.isArray(cfg.newtab.widget_order) ? cfg.newtab.widget_order : ['calendar', 'media', 'stats', 'notes', 'custom'];
+    const eLabels = { hero: t('settings.eo_hero'), search: t('settings.eo_search'), dial: t('settings.eo_dial'), widgets: t('settings.eo_widgets') };
+    const wLabels = { calendar: t('settings.wo_calendar'), media: t('settings.wo_media'), stats: t('settings.wo_stats'), notes: t('settings.wo_notes'), custom: t('settings.wo_custom') };
+    const orderBlock = (kind, list, labels) => `<div class="ord-list">${list.map((k, i) => `
+      <div class="ord-row"><span class="ord-lbl">${esc(labels[k] || k)}</span>
+        <button type="button" class="btn" data-ord="${kind}" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button type="button" class="btn" data-ord="${kind}" data-i="${i}" data-d="1" ${i === list.length - 1 ? 'disabled' : ''}>↓</button>
+      </div>`).join('')}</div>`;
     return `
     <h1>${esc(t('settings.home_title'))}</h1>
     <h2>${esc(t('settings.home_bg_sec'))}</h2>
@@ -616,17 +822,46 @@ const S = {
 
     <h2>${esc(t('settings.home_clock_sec'))}</h2>
     ${sw('newtab.show_clock', esc(t('settings.home_clock')), esc(t('settings.home_clock_desc')))}
+    <div class="cards">
+      <button class="pcard ${cStyle === 'digital' ? 'on' : ''}" data-setval="newtab.clock_style" data-val="digital">
+        <strong>${esc(t('settings.clk_digital'))}</strong><small>${esc(t('settings.clk_digital_d'))}</small>
+      </button>
+      <button class="pcard ${cStyle === 'analog' ? 'on' : ''}" data-setval="newtab.clock_style" data-val="analog">
+        <strong>${esc(t('settings.clk_analog'))}</strong><small>${esc(t('settings.clk_analog_d'))}</small>
+      </button>
+      <button class="pcard ${cStyle === 'both' ? 'on' : ''}" data-setval="newtab.clock_style" data-val="both">
+        <strong>${esc(t('settings.clk_both'))}</strong><small>${esc(t('settings.clk_both_d'))}</small>
+      </button>
+    </div>
+    ${cStyle !== 'digital' ? sw('newtab.clock_smooth', esc(t('settings.home_clock_smooth')), esc(t('settings.home_clock_smooth_desc'))) : ''}
     ${sw('newtab.clock_24h', esc(t('settings.home_clock_24h')), esc(t('settings.home_clock_24h_desc')))}
     ${sw('newtab.clock_seconds', esc(t('settings.home_clock_seconds')), esc(t('settings.home_clock_seconds_desc')))}
     ${range('newtab.clock_size', esc(t('settings.home_clock_size')), 36, 112, 2, 'px', esc(t('settings.home_clock_size_desc')))}
     ${sw('newtab.show_date', esc(t('settings.home_date')), esc(t('settings.home_date_desc')))}
     <div class="f col">
       <label>${esc(t('settings.home_greet'))}<small>${esc(t('settings.home_greet_desc'))}</small></label>
-      <input type="text" data-bind="newtab.greeting" id="greet-inp" value="${esc(get('newtab.greeting'))}" placeholder="${esc(t('settings.home_greet_ph'))}" style="width:100%">
+      <textarea rows="2" data-bind="newtab.greeting" id="greet-inp" placeholder="${esc(t('settings.home_greet_ph'))}" style="font-family:var(--font);font-size:13px">${esc(get('newtab.greeting'))}</textarea>
       <div class="fdesc" style="margin:2px 0 0">${esc(t('settings.home_greet_vars'))}</div>
-      <div class="vchips">${vars.map((v) => `<button type="button" class="vchip" data-vchip="${esc(v)}">${esc(v)}</button>`).join('')}</div>
-      ${get('newtab.greeting') ? `<div class="gprev">${esc(t('settings.home_greet_preview'))} <b id="greet-preview">${esc(previewGreeting(get('newtab.greeting')))}</b></div>` : `<div class="gprev" id="greet-prev-wrap" style="display:none">${esc(t('settings.home_greet_preview'))} <b id="greet-preview"></b></div>`}
+      <div class="vgrid">${varDefs.map(([tok, dk]) => `<button type="button" class="vitem" data-vchip="${esc(tok)}" title="${esc(tok === '\\n' ? '↵' : previewGreeting(tok))}"><code>${esc(tok)}</code><span>${esc(t(dk))}</span></button>`).join('')}</div>
+      <div class="gprev" id="greet-prev-wrap" style="${get('newtab.greeting') ? '' : 'display:none'}">${esc(t('settings.home_greet_preview'))} <b id="greet-preview">${esc(previewGreeting(get('newtab.greeting')))}</b></div>
     </div>
+
+    <h2>${esc(t('settings.home_place_sec'))}</h2>
+    <div class="cards">
+      <button class="pcard ${cfg.newtab.align === 'top' ? 'on' : ''}" data-setval="newtab.align" data-val="top"><strong>${esc(t('settings.align_top'))}</strong></button>
+      <button class="pcard ${cfg.newtab.align === 'center' ? 'on' : ''}" data-setval="newtab.align" data-val="center"><strong>${esc(t('settings.align_center'))}</strong></button>
+      <button class="pcard ${cfg.newtab.align === 'bottom' ? 'on' : ''}" data-setval="newtab.align" data-val="bottom"><strong>${esc(t('settings.align_bottom'))}</strong></button>
+    </div>
+    <div class="cards">
+      <button class="pcard ${(cfg.newtab.align_x || 'center') === 'left' ? 'on' : ''}" data-setval="newtab.align_x" data-val="left"><strong>${esc(t('settings.alignx_left'))}</strong></button>
+      <button class="pcard ${(cfg.newtab.align_x || 'center') === 'center' ? 'on' : ''}" data-setval="newtab.align_x" data-val="center"><strong>${esc(t('settings.alignx_center'))}</strong></button>
+      <button class="pcard ${(cfg.newtab.align_x || 'center') === 'right' ? 'on' : ''}" data-setval="newtab.align_x" data-val="right"><strong>${esc(t('settings.alignx_right'))}</strong></button>
+    </div>
+    ${range('newtab.max_width', esc(t('settings.home_maxw')), 560, 1400, 20, 'px', esc(t('settings.home_maxw_desc')))}
+    <div class="f"><label>${esc(t('settings.home_wcols'))}<small>${esc(t('settings.home_wcols_desc'))}</small></label>
+      <select data-bind="newtab.widget_cols" data-type="num">${[['0', t('settings.wcols_auto')], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']].map(([v, l]) => `<option value="${v}" ${String(cfg.newtab.widget_cols || 0) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+    <div class="f col"><label>${esc(t('settings.home_eorder'))}<small>${esc(t('settings.home_eorder_desc'))}</small></label>${orderBlock('elem', eOrder, eLabels)}</div>
+    <div class="f col"><label>${esc(t('settings.home_worder'))}<small>${esc(t('settings.home_worder_desc'))}</small></label>${orderBlock('widget', wOrder, wLabels)}</div>
 
     <h2>${esc(t('settings.home_widgets_sec'))}</h2>
     ${sw('newtab.show_search', esc(t('settings.home_search')), esc(t('settings.home_search_desc')))}
@@ -634,15 +869,17 @@ const S = {
     ${sw('newtab.show_calendar', esc(t('settings.home_calendar')), esc(t('settings.home_calendar_desc')))}
     ${sw('newtab.show_media', esc(t('settings.home_media')), esc(t('settings.home_media_desc')))}
     ${sw('newtab.show_stats', esc(t('settings.home_stats')), esc(t('settings.home_stats_desc')))}
-    ${sw('newtab.show_custom_widget', esc(t('settings.home_custom')), esc(t('settings.home_custom_desc')))}
-    ${showCustom ? `
-      ${select('newtab.custom_widget_mode', esc(t('settings.home_custom_mode')), [['notes', t('settings.home_custom_mode_notes')], ['html', t('settings.home_custom_mode_html')]])}
-      ${text('newtab.custom_widget_title', esc(t('settings.home_custom_title')), esc(t('settings.home_custom_title_desc')))}
-      ${cMode === 'html'
-        ? `<div class="f col"><label>${esc(t('settings.home_custom_html'))}<small>${esc(t('settings.home_custom_html_desc'))}</small></label><textarea rows="7" data-bind="newtab.custom_widget_html" spellcheck="false" placeholder="<div>Hello {{...}}</div>">${esc(get('newtab.custom_widget_html'))}</textarea></div>`
-        : `<div class="f col"><label>${esc(t('settings.home_custom_notes'))}<small>${esc(t('settings.home_custom_notes_desc'))}</small></label><textarea rows="5" data-bind="newtab.custom_widget_notes">${esc(get('newtab.custom_widget_notes'))}</textarea></div>`}
+    ${sw('newtab.show_notes', esc(t('settings.home_notes')), esc(t('settings.home_notes_desc')))}
+    ${cfg.newtab.show_notes ? `
+      ${text('newtab.notes_title', esc(t('settings.home_notes_title')), esc(t('settings.home_custom_title_desc')))}
+      <div class="f col"><label>${esc(t('settings.home_custom_notes'))}<small>${esc(t('settings.home_custom_notes_desc'))}</small></label><textarea rows="4" data-bind="newtab.notes_content">${esc(get('newtab.notes_content'))}</textarea></div>
     ` : ''}
-    ${select('newtab.align', esc(t('settings.home_align')), [['center', t('settings.align_center')], ['top', t('settings.align_top')]], esc(t('settings.home_align_desc')))}
+    ${sw('newtab.show_custom_widget', esc(t('settings.home_custom_html_tog')), esc(t('settings.home_custom_html_tog_desc')))}
+    ${cfg.newtab.show_custom_widget ? `
+      ${text('newtab.custom_widget_title', esc(t('settings.home_custom_title')), esc(t('settings.home_custom_title_desc')))}
+      ${range('newtab.custom_widget_height', esc(t('settings.home_custom_h')), 100, 420, 10, 'px', esc(t('settings.home_custom_h_desc')))}
+      <div class="f col"><label>${esc(t('settings.home_custom_html'))}<small>${esc(t('settings.home_custom_html_desc'))}</small></label><textarea rows="7" data-bind="newtab.custom_widget_html" spellcheck="false" placeholder="<div>Hello!</div>">${esc(get('newtab.custom_widget_html'))}</textarea></div>
+    ` : ''}
 
     <h2>${esc(t('settings.sd_sec'))}</h2>
     <p class="fdesc">${esc(t('settings.sd_desc'))}</p>
@@ -668,6 +905,41 @@ const S = {
     </div>
 
     ${text('new_tab_url', esc(t('settings.home_url')), esc(t('settings.home_url_desc')))}`;
+  },
+  palette: () => {
+    const pc = cfg.palette || {};
+    return `
+    <h1>${esc(t('settings.pal_title'))}</h1>
+    <p class="fdesc">${esc(t('settings.pal_intro'))}</p>
+    <div class="pal-preview-wrap" id="pal-pv-wrap">${renderPalettePreviewHTML()}</div>
+    <div class="btns" style="padding-top:0"><button type="button" class="btn primary" data-do="test_palette">${esc(t('settings.pal_test'))}</button></div>
+    <h2>${esc(t('settings.pal_pos'))}</h2>
+    <div class="cards">
+      <button class="pcard ${pc.position === 'top' ? 'on' : ''}" data-setval="palette.position" data-val="top"><strong>${esc(t('settings.pal_pos_top'))}</strong></button>
+      <button class="pcard ${(pc.position || 'upper') === 'upper' ? 'on' : ''}" data-setval="palette.position" data-val="upper"><strong>${esc(t('settings.pal_pos_upper'))}</strong></button>
+      <button class="pcard ${pc.position === 'center' ? 'on' : ''}" data-setval="palette.position" data-val="center"><strong>${esc(t('settings.pal_pos_center'))}</strong></button>
+    </div>
+    <h2>${esc(t('settings.pal_style'))}</h2>
+    ${range('palette.width', esc(t('settings.pal_width')), 440, 960, 10, 'px', esc(t('settings.pal_width_desc')))}
+    ${range('palette.max_height', esc(t('settings.pal_height')), 240, 680, 10, 'px', esc(t('settings.pal_height_desc')))}
+    ${range('palette.radius', esc(t('settings.pal_radius')), 0, 24, 1, 'px', esc(t('settings.pal_radius_desc')))}
+    ${range('palette.font_size', esc(t('settings.pal_fs')), 12, 22, 1, 'px', esc(t('settings.pal_fs_desc')))}
+    <div class="colors">
+      ${color('palette.bg', esc(t('settings.pal_bg')), true)}
+      ${color('palette.border_color', esc(t('settings.pal_border')), true)}
+      ${color('palette.accent', esc(t('settings.pal_accent')), true)}
+    </div>
+    ${text('palette.placeholder', esc(t('settings.pal_ph')), esc(t('settings.pal_ph_desc')), t('palette.placeholder'))}
+    <h2>${esc(t('settings.pal_display'))}</h2>
+    ${sw('palette.compact', esc(t('settings.pal_compact')), esc(t('settings.pal_compact_desc')))}
+    ${sw('palette.show_icons', esc(t('settings.pal_icons')), esc(t('settings.pal_icons_desc')))}
+    ${sw('palette.show_urls', esc(t('settings.pal_urls')), esc(t('settings.pal_urls_desc')))}
+    ${sw('palette.show_hints', esc(t('settings.pal_hints')), esc(t('settings.pal_hints_desc')))}
+    <h2>${esc(t('settings.pal_sources'))}</h2>
+    ${sw('palette.show_tabs', esc(t('settings.pal_src_tabs')), '')}
+    ${sw('palette.show_bookmarks', esc(t('settings.pal_src_bm')), '')}
+    ${sw('palette.show_history', esc(t('settings.pal_src_hist')), '')}
+    ${sw('palette.show_commands', esc(t('settings.pal_src_cmd')), '')}`;
   },
   behavior: () => `
     <h1>${esc(t('settings.beh_title'))}</h1>
@@ -863,7 +1135,8 @@ $('#main').addEventListener('input', (e) => {
     if (val) val.textContent = fmtVal(v, el.dataset.unit || 'px');
     document.querySelectorAll(`[data-bind="${path}"]`).forEach((o) => { if (o !== el) o.value = o.type === 'color' ? toHex(v) : v; });
     if (/^theme\.(accent|bg|surface|surface_hover|text|text_muted|border|mode)$/.test(path)) cfg.theme.name = 'Personnalisé';
-    if (path === 'settings_same_background' || path === 'link_sidebar_background' || path === 'newtab.show_custom_widget' || path === 'newtab.custom_widget_mode') render();
+    if (path.startsWith('theme.scrollbar_')) syncScrollbarVars();
+    if (path === 'settings_same_background' || path === 'link_sidebar_background' || path === 'newtab.show_notes' || path === 'newtab.show_custom_widget') render();
     if (path === 'newtab.greeting') {
       const gp = $('#greet-preview');
       const gw = $('#greet-prev-wrap');
@@ -872,6 +1145,14 @@ $('#main').addEventListener('input', (e) => {
     }
     const lp = $('#live-preview');
     if (lp) lp.innerHTML = miniWin(cfg.theme);
+    const pp = $('#pal-pv-wrap');
+    if (pp && path.startsWith('palette.')) pp.innerHTML = renderPalettePreviewHTML();
+    return;
+  }
+  if (el.id === 'font-search') {
+    fontFilter = el.value;
+    const fl = $('#font-list');
+    if (fl) fl.innerHTML = renderFontListHTML();
     return;
   }
   if (el.dataset.sdTitle != null) {
@@ -898,10 +1179,40 @@ $('#main').addEventListener('change', (e) => {
   if (t) send('ext_toggle', { id: t, enabled: e.target.checked });
 });
 $('#main').addEventListener('click', (e) => {
-  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel],[data-setval],[data-density],[data-vchip],[data-sd-del],[data-doc-url]');
+  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel],[data-setval],[data-density],[data-vchip],[data-sd-del],[data-doc-url],[data-pickfont],[data-sbpreset],[data-ord]');
   if (!el) return;
   const d = el.dataset;
-  if (d.docUrl) {
+  if (d.pickfont) {
+    const f = d.pickfont;
+    cfg.theme.font_family = `"${f.replace(/"/g, '')}", system-ui, sans-serif`;
+    queueSave();
+    render();
+  } else if (d.do === 'font_default') {
+    cfg.theme.font_family = '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+    fontFilter = '';
+    queueSave();
+    render();
+  } else if (d.do === 'font_adv') {
+    fontAdvOpen = !fontAdvOpen;
+    render();
+  } else if (d.sbpreset) {
+    const p = {
+      std: { scrollbar_width: 8, scrollbar_radius: 8, scrollbar_opacity: 0.22, scrollbar_color: '', scrollbar_track: '' },
+      thin: { scrollbar_width: 5, scrollbar_radius: 5, scrollbar_opacity: 0.28, scrollbar_color: '', scrollbar_track: '' },
+      pill: { scrollbar_width: 12, scrollbar_radius: 12, scrollbar_opacity: 0.35, scrollbar_color: '', scrollbar_track: '' },
+      hide: { scrollbar_width: 0, scrollbar_radius: 0, scrollbar_opacity: 0.05, scrollbar_color: '', scrollbar_track: '' },
+    }[d.sbpreset];
+    if (p) { Object.assign(cfg.theme, p); syncScrollbarVars(); queueSave(); render(); }
+  } else if (d.ord) {
+    const key = d.ord === 'elem' ? 'element_order' : 'widget_order';
+    const list = cfg.newtab[key];
+    const i = Number(d.i), delta = Number(d.d), j = i + delta;
+    if (Array.isArray(list) && i >= 0 && j >= 0 && j < list.length) {
+      [list[i], list[j]] = [list[j], list[i]];
+      queueSave();
+      render();
+    }
+  } else if (d.docUrl) {
     send('open_url', { url: d.docUrl });
   } else if (d.vchip) {
     const inp = $('#greet-inp');
@@ -962,7 +1273,9 @@ $('#main').addEventListener('click', (e) => {
   } else if (d.upload) {
     send('bg_pick', { target: d.upload });
   } else if (d.clear) {
-    set(d.clear, ''); render();
+    set(d.clear, '');
+    if (d.clear.startsWith('theme.scrollbar_')) syncScrollbarVars();
+    render();
   } else if (d.do === 'css_save') {
     send('css_set', { user_chrome: $('#uchrome').value, user_content: $('#ucontent').value });
   } else if (d.do === 'ext_install') {

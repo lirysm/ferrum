@@ -5,6 +5,25 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [Non publié]
+
+### Ajouté
+- **Variables de bienvenue documentées & multi-lignes** : grille descriptive cliquable dans **Paramètres → Page d'accueil** (description + aperçu en infobulle pour chaque variable) et prise en charge de `\n`, `{br}` et de la touche Entrée dans le message de bienvenue.
+- **Page d'accueil enrichie** :
+  - Horloge analogique animée avec aiguilles qui tournent (`Numérique` / `Analogique` / `Les deux`, option trotteuse fluide mise en pause quand l'onglet est caché).
+  - **Bloc-notes** et **Widget HTML personnalisé** désormais indépendants et activables simultanément (migration automatique des anciennes notes v0.2.2), avec hauteur réglable du widget HTML.
+  - Placement complet : alignement vertical (`En haut` / `Centré` / `En bas`), horizontal (`À gauche` / `Centré` / `À droite`), largeur maximale, nombre de colonnes de widgets, et réorganisation de l'ordre des blocs principaux et des widgets.
+- **Sélecteur de polices installées** : détection native Win32 (`EnumFontFamiliesExW`) des polices système et utilisateur Windows, avec recherche instantanée et aperçu typographique dans **Paramètres → Apparence**.
+- **Personnalisation des barres de défilement** : préréglages (`Standard`, `Fine`, `Pilule`, `Masquée`), largeur, arrondi, opacité, couleurs du curseur/rail, aperçu en direct et option d'application aux sites web.
+- **Popup de recherche (`Ctrl+T`) personnalisable** : nouvelle section dédiée dans les paramètres (position, largeur, hauteur max, arrondi, taille du texte, couleurs, placeholder, mode compact, affichage icônes/URLs/raccourcis, sources de résultats), aperçu en direct et bouton de test immédiat.
+
+### Modifié / Corrigé
+- **Inputs lisibles sur fond clair/blanc** : redéfinition complète des surfaces, fonds de champs (`--input-bg`, `--input-focus-bg`, `--input-border`, `--select-bg`), `color-scheme` et accent contrasté (`--ui-accent`, `--accent-fg`) en `body.img-light` / `body.img-dark`, y compris avec le thème *Noir*.
+- **Barre d'onglets épurée et boutons carrés uniformes** : suppression des fonds `.media-scrim` et des fonds permanents sur les boutons/essentiels de la barre ; dimensions carrées uniformes (`34×34 px` en mode icônes, `32×32 px` en barre haute).
+- **Espace entre panneaux à `0 px`** : suppression automatique des marges et bordures gauche, droite et basse autour des panneaux (seule la barre d'outils / bordure haute reste visible).
+
+---
+
 ## [0.2.2] — 2026-12-21
 
 ### Ajouté

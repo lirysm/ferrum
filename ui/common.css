@@ -20,6 +20,11 @@
   --dur-slow: 240ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --sbw: 8px;
+  --sbr: 8px;
+  --sb-thumb: color-mix(in srgb, var(--text) 22%, transparent);
+  --sb-thumb-hover: color-mix(in srgb, var(--text) 34%, transparent);
+  --sb-track: transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -45,11 +50,11 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: default; }
 a { color: inherit; }
-::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 14%, transparent); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
-::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 26%, transparent); }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::selection { background: color-mix(in srgb, var(--ui-accent, var(--accent)) 35%, transparent); }
+::-webkit-scrollbar { width: var(--sbw); height: var(--sbw); }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: var(--sbr); border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--sb-track); }
 
 .icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -59,31 +64,38 @@ kbd {
 }
 
 .btn {
-  height: 30px; padding: 0 12px; border-radius: calc(var(--radius) - 1px); border: 1px solid var(--border);
-  background: var(--surface); display: inline-flex; align-items: center; gap: 6px;
+  height: 30px; padding: 0 12px; border-radius: calc(var(--radius) - 1px); border: 1px solid var(--input-border, var(--border));
+  background: var(--input-bg, var(--surface)); color: var(--text); display: inline-flex; align-items: center; gap: 6px;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { background: var(--press); }
-.btn.primary { background: var(--accent); border-color: transparent; color: var(--bg); font-weight: 600; }
+.btn.primary { background: var(--ui-accent, var(--accent)); border-color: transparent; color: var(--accent-fg, var(--bg)); font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.danger:hover { color: #e5534b; border-color: color-mix(in srgb, #e5534b 50%, var(--border)); }
 .btn:disabled { opacity: .5; }
 
-input[type=text], input[type=url], input[type=number], input:not([type]), select, textarea {
-  background: color-mix(in srgb, var(--bg) 70%, var(--surface)); border: 1px solid var(--border);
+input[type=text], input[type=url], input[type=number], input[type=search], input:not([type]), select, textarea {
+  background: var(--input-bg, color-mix(in srgb, var(--bg) 70%, var(--surface))); color: var(--text);
+  border: 1px solid var(--input-border, var(--border));
   border-radius: calc(var(--radius) - 1px); padding: 0 9px; height: 30px; outline: none;
-  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 textarea { height: auto; padding: 8px 9px; font: 12px/1.5 "Cascadia Mono", Consolas, monospace; resize: vertical; width: 100%; }
-input:focus, select:focus, textarea:focus { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); }
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 0.8; }
+select option { background: var(--select-bg, var(--surface)); color: var(--text); }
+input:focus, select:focus, textarea:focus {
+  background: var(--input-focus-bg, var(--surface));
+  border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 75%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent, var(--accent)) 22%, transparent);
+}
 select { padding-right: 6px; }
-input[type=range] { accent-color: var(--accent); }
-input[type=checkbox] { accent-color: var(--accent); }
+input[type=range] { accent-color: var(--ui-accent, var(--accent)); }
+input[type=checkbox] { accent-color: var(--ui-accent, var(--accent)); }
 
 .switch { position: relative; width: 32px; height: 18px; flex: none; display: inline-block; }
 .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; }
-.switch span { position: absolute; inset: 0; border-radius: 18px; background: var(--border); transition: background var(--dur-fast) var(--ease-out); }
-.switch span::before { content: ""; position: absolute; width: 12px; height: 12px; left: 3px; top: 3px; border-radius: 50%; background: var(--text-muted); transition: transform var(--dur-med) var(--ease-out), background var(--dur-fast) var(--ease-out); }
-.switch input:checked + span { background: var(--accent); }
-.switch input:checked + span::before { transform: translateX(14px); background: var(--bg); }
+.switch span { position: absolute; inset: 0; border-radius: 18px; background: color-mix(in srgb, var(--text) 22%, var(--border)); transition: background var(--dur-fast) var(--ease-out); }
+.switch span::before { content: ""; position: absolute; width: 12px; height: 12px; left: 3px; top: 3px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.28); transition: transform var(--dur-med) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+.switch input:checked + span { background: var(--ui-accent, var(--accent)); }
+.switch input:checked + span::before { transform: translateX(14px); background: var(--accent-fg, var(--bg)); }

@@ -40,6 +40,17 @@ pub struct Theme {
     pub sidebar_style: String,
     /// Bordure des panneaux (px, 0 = aucune)
     pub pane_border: f64,
+    /// Personnalisation de la barre de défilement
+    pub scrollbar_width: f64,
+    pub scrollbar_radius: f64,
+    /// Couleur du curseur (hex, vide = auto selon le texte du thème)
+    pub scrollbar_color: String,
+    /// Opacité du curseur (0.05..=1.0)
+    pub scrollbar_opacity: f64,
+    /// Couleur du rail (hex, vide = transparent)
+    pub scrollbar_track: String,
+    /// Appliquer aussi la barre de défilement personnalisée aux sites web
+    pub scrollbar_web: bool,
 }
 
 impl Default for Theme {
@@ -66,6 +77,12 @@ impl Default for Theme {
             tab_style: "fill".into(),
             sidebar_style: "flat".into(),
             pane_border: 1.0,
+            scrollbar_width: 8.0,
+            scrollbar_radius: 8.0,
+            scrollbar_color: String::new(),
+            scrollbar_opacity: 0.22,
+            scrollbar_track: String::new(),
+            scrollbar_web: false,
         }
     }
 }
@@ -127,6 +144,29 @@ pub struct SpeedDial {
     pub url: String,
 }
 
+pub fn default_element_order() -> Vec<String> {
+    vec!["hero".into(), "search".into(), "dial".into(), "widgets".into()]
+}
+
+pub fn default_widget_order() -> Vec<String> {
+    vec!["calendar".into(), "media".into(), "stats".into(), "notes".into(), "custom".into()]
+}
+
+fn normalize_order(input: &[String], defaults: &[&str]) -> Vec<String> {
+    let mut out = Vec::with_capacity(defaults.len());
+    for item in input {
+        if defaults.contains(&item.as_str()) && !out.iter().any(|x: &String| x == item) {
+            out.push(item.clone());
+        }
+    }
+    for &d in defaults {
+        if !out.iter().any(|x| x == d) {
+            out.push(d.to_string());
+        }
+    }
+    out
+}
+
 /// Page de nouvel onglet.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -138,6 +178,10 @@ pub struct NewTabConfig {
     /// Flou de l'image (px)
     pub blur: f64,
     pub show_clock: bool,
+    /// "digital" | "analog" | "both"
+    pub clock_style: String,
+    /// Aiguille des secondes fluide (horloge analogique)
+    pub clock_smooth: bool,
     pub clock_24h: bool,
     pub clock_seconds: bool,
     pub clock_size: f64,
@@ -145,17 +189,29 @@ pub struct NewTabConfig {
     pub show_calendar: bool,
     pub show_media: bool,
     pub show_stats: bool,
+    pub show_notes: bool,
+    pub notes_title: String,
+    pub notes_content: String,
     pub show_custom_widget: bool,
-    /// "notes" | "html"
+    /// Conservé pour rétrocompatibilité (v0.2.2)
     pub custom_widget_mode: String,
     pub custom_widget_title: String,
+    /// Conservé pour rétrocompatibilité (v0.2.2)
     pub custom_widget_notes: String,
     pub custom_widget_html: String,
+    pub custom_widget_height: f64,
     pub show_search: bool,
     pub show_dial: bool,
     pub greeting: String,
-    /// "center" | "top"
+    /// "top" | "center" | "bottom"
     pub align: String,
+    /// "left" | "center" | "right"
+    pub align_x: String,
+    pub max_width: f64,
+    pub element_order: Vec<String>,
+    pub widget_order: Vec<String>,
+    /// 0 = auto, 1..=4 = nombre fixe de colonnes
+    pub widget_cols: u32,
 }
 
 impl Default for NewTabConfig {
@@ -165,6 +221,8 @@ impl Default for NewTabConfig {
             dim: 0.35,
             blur: 0.0,
             show_clock: true,
+            clock_style: "digital".into(),
+            clock_smooth: true,
             clock_24h: true,
             clock_seconds: false,
             clock_size: 64.0,
@@ -172,15 +230,72 @@ impl Default for NewTabConfig {
             show_calendar: false,
             show_media: false,
             show_stats: false,
+            show_notes: false,
+            notes_title: String::new(),
+            notes_content: String::new(),
             show_custom_widget: false,
-            custom_widget_mode: "notes".into(),
+            custom_widget_mode: "html".into(),
             custom_widget_title: String::new(),
             custom_widget_notes: String::new(),
             custom_widget_html: String::new(),
+            custom_widget_height: 160.0,
             show_search: true,
             show_dial: true,
             greeting: String::new(),
             align: "center".into(),
+            align_x: "center".into(),
+            max_width: 960.0,
+            element_order: default_element_order(),
+            widget_order: default_widget_order(),
+            widget_cols: 0,
+        }
+    }
+}
+
+/// Personnalisation de la popup de recherche (`Ctrl+T` / `Ctrl+L` / `Ctrl+K`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PaletteConfig {
+    /// "top" | "upper" | "center"
+    pub position: String,
+    pub width: f64,
+    pub max_height: f64,
+    pub radius: f64,
+    pub font_size: f64,
+    pub compact: bool,
+    pub bg: String,
+    pub border_color: String,
+    pub accent: String,
+    pub placeholder: String,
+    pub show_icons: bool,
+    pub show_urls: bool,
+    pub show_hints: bool,
+    pub show_tabs: bool,
+    pub show_bookmarks: bool,
+    pub show_history: bool,
+    pub show_commands: bool,
+}
+
+impl Default for PaletteConfig {
+    fn default() -> Self {
+        Self {
+            position: "upper".into(),
+            width: 720.0,
+            max_height: 480.0,
+            radius: 10.0,
+            font_size: 15.0,
+            compact: false,
+            bg: String::new(),
+            border_color: String::new(),
+            accent: String::new(),
+            placeholder: String::new(),
+            show_icons: true,
+            show_urls: true,
+            show_hints: true,
+            show_tabs: true,
+            show_bookmarks: true,
+            show_history: true,
+            show_commands: true,
         }
     }
 }
@@ -208,6 +323,7 @@ pub struct Config {
     pub split_layout: String,
     pub new_tab_url: String,
     pub newtab: NewTabConfig,
+    pub palette: PaletteConfig,
     pub speed_dial: Vec<SpeedDial>,
     /// Image de fond de la page des paramètres (même format que `newtab.background`)
     pub settings_background: String,
@@ -256,6 +372,7 @@ impl Default for Config {
             split_layout: "cols".into(),
             new_tab_url: "ferrum://newtab".into(),
             newtab: NewTabConfig::default(),
+            palette: PaletteConfig::default(),
             speed_dial: vec![
                 SpeedDial { title: "YouTube".into(), url: "https://www.youtube.com".into() },
                 SpeedDial { title: "GitHub".into(), url: "https://github.com".into() },
@@ -366,6 +483,24 @@ impl Config {
         if !matches!(cfg.sidebar_mode.as_str(), "full" | "icons" | "hidden") {
             cfg.sidebar_mode = "full".into();
         }
+        // Migration douce des anciennes notes v0.2.2 -> bloc-notes indépendant du widget HTML.
+        if !cfg.newtab.custom_widget_notes.is_empty() && cfg.newtab.notes_content.is_empty() {
+            cfg.newtab.notes_content = cfg.newtab.custom_widget_notes.clone();
+        }
+        if cfg.newtab.show_custom_widget
+            && cfg.newtab.custom_widget_mode == "notes"
+            && !cfg.newtab.show_notes
+            && cfg.newtab.custom_widget_html.trim().is_empty()
+        {
+            cfg.newtab.show_notes = true;
+            cfg.newtab.show_custom_widget = false;
+            cfg.newtab.custom_widget_mode = "html".into();
+            if cfg.newtab.notes_title.is_empty() && !cfg.newtab.custom_widget_title.is_empty() {
+                cfg.newtab.notes_title = cfg.newtab.custom_widget_title.clone();
+            }
+        }
+        cfg.newtab.element_order = normalize_order(&cfg.newtab.element_order, &["hero", "search", "dial", "widgets"]);
+        cfg.newtab.widget_order = normalize_order(&cfg.newtab.widget_order, &["calendar", "media", "stats", "notes", "custom"]);
         // Ajoute les actions apparues dans une nouvelle version sans écraser les choix existants.
         for (id, _, keys) in ACTIONS {
             cfg.keybindings
@@ -508,6 +643,48 @@ pub fn adaptive_sidebar_vars(theme: &Theme) -> [(&'static str, String); 6] {
     }
 }
 
+/// Calcule les variables CSS des barres de défilement (width, radius, thumb, thumb-hover, track).
+pub fn scrollbar_vars(theme: &Theme) -> [(&'static str, String); 5] {
+    let w = theme.scrollbar_width.clamp(0.0, 16.0);
+    let r = theme.scrollbar_radius.clamp(0.0, 12.0);
+    let op = theme.scrollbar_opacity.clamp(0.05, 1.0);
+    let hover_op = (op + 0.16).min(1.0);
+    let (cr, cg, cb) = parse_hex_rgb(&theme.scrollbar_color)
+        .or_else(|| parse_hex_rgb(&theme.text))
+        .unwrap_or((228, 228, 228));
+    let track = if theme.scrollbar_track.trim().is_empty() {
+        "transparent".to_string()
+    } else {
+        theme.scrollbar_track.trim().to_string()
+    };
+    [
+        ("--sbw", format!("{w}px")),
+        ("--sbr", format!("{r}px")),
+        ("--sb-thumb", format!("rgba({cr},{cg},{cb},{op:.2})")),
+        ("--sb-thumb-hover", format!("rgba({cr},{cg},{cb},{hover_op:.2})")),
+        ("--sb-track", track),
+    ]
+}
+
+/// Génère le CSS `::-webkit-scrollbar*` injectable dans les sites web si `theme.scrollbar_web` est actif.
+pub fn scrollbar_css(theme: &Theme) -> String {
+    let vars = scrollbar_vars(theme);
+    let sbw = &vars[0].1;
+    let sbr = &vars[1].1;
+    let thumb = &vars[2].1;
+    let hover = &vars[3].1;
+    let track = &vars[4].1;
+    if theme.scrollbar_width <= 0.0 {
+        return "::-webkit-scrollbar{width:0!important;height:0!important;display:none!important}".into();
+    }
+    format!(
+        "::-webkit-scrollbar{{width:{sbw}!important;height:{sbw}!important}}\
+         ::-webkit-scrollbar-thumb{{background:{thumb}!important;border-radius:{sbr}!important;border:2px solid transparent!important;background-clip:content-box!important}}\
+         ::-webkit-scrollbar-thumb:hover{{background-color:{hover}!important}}\
+         ::-webkit-scrollbar-track,::-webkit-scrollbar-corner{{background:{track}!important}}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -565,9 +742,58 @@ mod tests {
         assert!(!n.show_media);
         assert!(!n.show_stats);
         assert!(!n.show_custom_widget);
-        assert_eq!(n.custom_widget_mode, "notes");
+        assert_eq!(n.custom_widget_mode, "html");
         assert!(n.custom_widget_title.is_empty());
         assert!(n.custom_widget_notes.is_empty());
         assert!(n.custom_widget_html.is_empty());
+        assert_eq!(n.clock_style, "digital");
+        assert!(n.clock_smooth);
+        assert!(!n.show_notes);
+        assert_eq!(n.align_x, "center");
+        assert_eq!(n.max_width, 960.0);
+        assert_eq!(n.widget_cols, 0);
+    }
+
+    #[test]
+    fn palette_and_order_normalization() {
+        let p: PaletteConfig = serde_json::from_str(r#"{"width":600,"compact":true}"#).unwrap();
+        assert_eq!(p.width, 600.0);
+        assert!(p.compact);
+        assert_eq!(p.position, "upper");
+        assert!(p.show_icons && p.show_tabs && p.show_bookmarks && p.show_history && p.show_commands);
+
+        let ord = normalize_order(&["widgets".into(), "bad".into(), "widgets".into()], &["hero", "search", "dial", "widgets"]);
+        assert_eq!(ord, vec!["widgets", "hero", "search", "dial"]);
+    }
+
+    #[test]
+    fn notes_migration_from_v022() {
+        let tmp = std::env::temp_dir().join(format!("ferrum-cfg-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let old = r#"{"version":2,"newtab":{"show_custom_widget":true,"custom_widget_mode":"notes","custom_widget_title":"Bloc","custom_widget_notes":"Bonjour"}}"#;
+        std::fs::write(Config::path(&tmp), old).unwrap();
+        let loaded = Config::load(&tmp);
+        assert!(loaded.newtab.show_notes);
+        assert!(!loaded.newtab.show_custom_widget);
+        assert_eq!(loaded.newtab.custom_widget_mode, "html");
+        assert_eq!(loaded.newtab.notes_title, "Bloc");
+        assert_eq!(loaded.newtab.notes_content, "Bonjour");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn scrollbar_css_generation() {
+        let mut t = Theme::default();
+        t.scrollbar_width = 10.0;
+        t.scrollbar_radius = 4.0;
+        t.scrollbar_color = "#ff0000".into();
+        t.scrollbar_opacity = 0.5;
+        let css = scrollbar_css(&t);
+        assert!(css.contains("width:10px"));
+        assert!(css.contains("border-radius:4px"));
+        assert!(css.contains("rgba(255,0,0,0.50)"));
+        t.scrollbar_width = 0.0;
+        assert!(scrollbar_css(&t).contains("display:none"));
     }
 }

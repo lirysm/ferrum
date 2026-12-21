@@ -57,6 +57,8 @@ pub struct AdblockShared {
     pub cosmetic: RefCell<HashMap<Id, (HashSet<String>, bool)>>,
     /// userContent.css (injecté dans toutes les pages)
     pub user_content: RefCell<String>,
+    /// CSS scrollbar optionnel (injecté dans les pages web quand `theme.scrollbar_web` est actif)
+    pub scrollbar_css: RefCell<String>,
 }
 
 impl AdblockShared {
@@ -91,6 +93,13 @@ impl AdblockShared {
         let mut scriptlets = String::new();
         let cfg = self.cfg.borrow();
         let web = url.starts_with("http://") || url.starts_with("https://");
+        if web {
+            let sb = self.scrollbar_css.borrow();
+            if !sb.trim().is_empty() {
+                css.push('\n');
+                css.push_str(&sb);
+            }
+        }
         if web && cfg.enabled && !url.starts_with(crate::INTERNAL) && !blocker::is_allowlisted(&cfg, url) {
             if let Some(b) = self.blocker.borrow().as_ref() {
                 let (hide, script, exceptions, generichide) = b.early_payload(url);
@@ -620,6 +629,40 @@ pub fn trim_working_set() {
     }
 }
 
+/// Énumère les familles de polices installées (système + utilisateur Windows).
+pub fn installed_fonts() -> Vec<String> {
+    use std::collections::BTreeSet;
+    use windows::Win32::Foundation::LPARAM;
+    use windows::Win32::Graphics::Gdi::{EnumFontFamiliesExW, GetDC, ReleaseDC, DEFAULT_CHARSET, LOGFONTW, TEXTMETRICW};
+
+    unsafe extern "system" fn cb(lf: *const LOGFONTW, _tm: *const TEXTMETRICW, _ft: u32, lparam: LPARAM) -> i32 {
+        unsafe {
+            let set = &mut *(lparam.0 as *mut BTreeSet<String>);
+            let name_u16 = &(*lf).lfFaceName;
+            let len = name_u16.iter().position(|&c| c == 0).unwrap_or(name_u16.len());
+            let name = String::from_utf16_lossy(&name_u16[..len]).trim().to_string();
+            if !name.is_empty() && !name.starts_with('@') {
+                set.insert(name);
+            }
+        }
+        1
+    }
+
+    let mut set = BTreeSet::new();
+    unsafe {
+        let hdc = GetDC(None);
+        if !hdc.is_invalid() {
+            let mut lf = LOGFONTW::default();
+            lf.lfCharSet = DEFAULT_CHARSET;
+            let _ = EnumFontFamiliesExW(hdc, &lf, Some(cb), LPARAM(&mut set as *mut _ as isize), 0);
+            let _ = ReleaseDC(None, hdc);
+        }
+    }
+    let mut fonts: Vec<String> = set.into_iter().collect();
+    fonts.sort_by_key(|f| f.to_ascii_lowercase());
+    fonts
+}
+
 /// Onglet caché : on demande à Chromium de réduire sa mémoire puis de suspendre le rendu.
 pub fn set_low_memory(wv: &WebView, low: bool) {
     let core = wv.webview();
@@ -796,5 +839,17 @@ pub fn get_target_id(wv: &WebView, done: impl FnOnce(Option<String>) + 'static) 
     };
     if res.is_err() {
         // CallDevToolsProtocolMethod refused synchronously
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_system_fonts() {
+        let fonts = installed_fonts();
+        assert!(!fonts.is_empty(), "expected at least one installed system font");
+        assert!(fonts.iter().all(|f| !f.is_empty() && !f.starts_with('@')));
     }
 }
