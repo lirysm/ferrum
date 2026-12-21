@@ -187,6 +187,12 @@ pub struct Config {
     /// Image de fond de la page des paramètres (même format que `newtab.background`)
     pub settings_background: String,
     pub settings_dim: f64,
+    /// Utiliser le même fond (et dim/blur) pour les paramètres et l'accueil
+    pub settings_same_background: bool,
+    /// Raccorder visuellement le fond entre la barre d'onglets et l'accueil/les paramètres
+    pub link_sidebar_background: bool,
+    /// Quand la barre est masquée, la superposer au-dessus de la page au survol (sinon décaler la page)
+    pub sidebar_hover_overlay: bool,
     pub user_agent: String,
     pub smooth_scrolling: bool,
     pub force_dark_pages: bool,
@@ -232,6 +238,9 @@ impl Default for Config {
             ],
             settings_background: String::new(),
             settings_dim: 0.5,
+            settings_same_background: true,
+            link_sidebar_background: false,
+            sidebar_hover_overlay: true,
             user_agent: String::new(),
             smooth_scrolling: true,
             force_dark_pages: false,
@@ -264,6 +273,7 @@ pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("hard_reload", "Recharger sans le cache", &["Ctrl+Shift+R", "Ctrl+F5"]),
     ("back", "Page précédente", &["Alt+Left", "BrowserBack"]),
     ("forward", "Page suivante", &["Alt+Right", "BrowserForward"]),
+    ("home", "Page d'accueil", &["Alt+Home"]),
     ("split_new", "Nouveau panneau", &["Ctrl+Alt+S"]),
     ("split_close", "Fermer le panneau", &["Ctrl+Alt+W"]),
     ("split_unsplit", "Un seul panneau", &["Ctrl+Alt+U"]),
@@ -386,4 +396,112 @@ pub fn theme_presets() -> Vec<Theme> {
         t("Sable", "light", "#a0623a", "#ebe6dd", "#f6f3ee", "#e2dcd1", "#2a2520", "#7b7168", "#d9d2c6"),
         t("Craie", "light", "#3b6fb6", "#e9ecef", "#f8f9fa", "#dfe3e8", "#1d2329", "#6b7580", "#d5dae0"),
     ]
+}
+
+/// Parse `#RGB` ou `#RRGGBB` en `(r, g, b)`.
+pub fn parse_hex_rgb(s: &str) -> Option<(u8, u8, u8)> {
+    let h = s.trim().trim_start_matches('#');
+    if h.len() == 3 {
+        let ch = |i: usize| {
+            let d = u8::from_str_radix(h.get(i..i + 1)?, 16).ok()?;
+            Some(d * 17)
+        };
+        Some((ch(0)?, ch(1)?, ch(2)?))
+    } else if h.len() >= 6 {
+        let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok();
+        Some((byte(0)?, byte(2)?, byte(4)?))
+    } else {
+        None
+    }
+}
+
+/// Luminance relative sRGB (WCAG 2.1, dans `0.0..=1.0`).
+pub fn relative_luminance(r: u8, g: u8, b: u8) -> f64 {
+    let lin = |c: u8| {
+        let s = c as f64 / 255.0;
+        if s <= 0.03928 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+/// Rapport de contraste WCAG 2.1 (dans `1.0..=21.0`).
+pub fn contrast_ratio(a: (u8, u8, u8), b: (u8, u8, u8)) -> f64 {
+    let la = relative_luminance(a.0, a.1, a.2);
+    let lb = relative_luminance(b.0, b.1, b.2);
+    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+/// Calcule des variables CSS adaptées pour le texte, les icônes et les états de survol de la barre.
+pub fn adaptive_sidebar_vars(theme: &Theme) -> [(&'static str, String); 6] {
+    let bg_hex = if theme.sidebar_style == "card" { &theme.surface } else { &theme.bg };
+    let bg = parse_hex_rgb(bg_hex).unwrap_or((20, 20, 20));
+    let text = parse_hex_rgb(&theme.text).unwrap_or((228, 228, 228));
+    let muted = parse_hex_rgb(&theme.text_muted).unwrap_or((138, 138, 138));
+    let bg_lum = relative_luminance(bg.0, bg.1, bg.2);
+    let is_light = bg_lum > 0.35;
+
+    let (sb_text, sb_muted) = if contrast_ratio(text, bg) < 4.5 {
+        if is_light {
+            ("#16181c".to_string(), "#4b5260".to_string())
+        } else {
+            ("#f0f2f5".to_string(), "#b4bcc8".to_string())
+        }
+    } else {
+        let m = if contrast_ratio(muted, bg) < 3.0 {
+            if is_light { "#4b5260".to_string() } else { "#b4bcc8".to_string() }
+        } else {
+            theme.text_muted.clone()
+        };
+        (theme.text.clone(), m)
+    };
+
+    if is_light {
+        [
+            ("--sb-text", sb_text),
+            ("--sb-text-muted", sb_muted),
+            ("--sb-hover", "rgba(0,0,0,0.07)".into()),
+            ("--sb-press", "rgba(0,0,0,0.12)".into()),
+            ("--sb-border", "rgba(0,0,0,0.14)".into()),
+            ("--sb-active-bg", "rgba(0,0,0,0.10)".into()),
+        ]
+    } else {
+        [
+            ("--sb-text", sb_text),
+            ("--sb-text-muted", sb_muted),
+            ("--sb-hover", "rgba(255,255,255,0.07)".into()),
+            ("--sb-press", "rgba(255,255,255,0.12)".into()),
+            ("--sb-border", "rgba(255,255,255,0.12)".into()),
+            ("--sb-active-bg", "rgba(255,255,255,0.11)".into()),
+        ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_sidebar_contrast_light_bg_fixes_light_text() {
+        let t = Theme { bg: "#f5f5f0".into(), text: "#e4e4e4".into(), text_muted: "#d8d8d8".into(), ..Theme::default() };
+        let vars = adaptive_sidebar_vars(&t);
+        assert_eq!(vars[0], ("--sb-text", "#16181c".into()));
+        assert_eq!(vars[1], ("--sb-text-muted", "#4b5260".into()));
+    }
+
+    #[test]
+    fn adaptive_sidebar_contrast_dark_bg_fixes_dark_text() {
+        let t = Theme { bg: "#141414".into(), text: "#222222".into(), text_muted: "#262626".into(), ..Theme::default() };
+        let vars = adaptive_sidebar_vars(&t);
+        assert_eq!(vars[0], ("--sb-text", "#f0f2f5".into()));
+        assert_eq!(vars[1], ("--sb-text-muted", "#b4bcc8".into()));
+    }
+
+    #[test]
+    fn adaptive_sidebar_keeps_default_graphite_text() {
+        let t = Theme::default();
+        let vars = adaptive_sidebar_vars(&t);
+        assert_eq!(vars[0], ("--sb-text", t.text));
+        assert_eq!(vars[1], ("--sb-text-muted", t.text_muted));
+    }
 }

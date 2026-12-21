@@ -7,10 +7,17 @@
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
 <script src="/i18n.js"></script>
+<script src="/bg.js"></script>
 <style>
-/* Le fond (image éventuelle) est une couche fixe unique : pas de jointure entre le menu et le contenu. */
-#bg { position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; }
-#dim { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+/* Le fond (image/GIF/vidéo) est une couche fixe unique : pas de jointure entre le menu et le contenu. */
+#bgwrap { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+#bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+#bgvid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+#dim { position: absolute; inset: 0; pointer-events: none; }
+body.img-dark { --text: #f0f2f5; --text-muted: #c2c9d4; --hover: rgba(255,255,255,.09); --border: rgba(255,255,255,.16); color: var(--text); }
+body.img-light { --text: #16181c; --text-muted: #4b5260; --hover: rgba(0,0,0,.07); --border: rgba(0,0,0,.15); color: var(--text); }
+body.img-dark main { background: color-mix(in srgb, #101216 32%, transparent); }
+body.img-light main { background: color-mix(in srgb, #ffffff 36%, transparent); }
 .wrap { position: relative; z-index: 1; display: flex; min-height: 100vh; }
 nav { width: 200px; flex: none; padding: 26px 10px 16px 14px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1px; }
 nav .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; padding: 0 10px 18px; }
@@ -148,7 +155,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 </style>
 </head>
 <body>
-<div id="bg"></div><div id="dim"></div>
+<div id="bgwrap"><div id="bg"></div><video id="bgvid" autoplay loop muted playsinline></video><div id="dim"></div></div>
 <div class="wrap">
 <nav id="nav">
   <div class="brand"><img src="/icon.svg" alt="">Ferrum</div>
@@ -169,7 +176,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 <main id="main"></main>
 </div>
 <div id="saved">Enregistré</div>
-<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file" accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime" hidden>
 
 <script>
 'use strict';
@@ -184,12 +191,12 @@ let recording = null;
 let saveTimer = null;
 let uploadTarget = null;
 
-function cssBackground(v) {
-  v = (v || '').trim();
-  if (!v) return 'none';
-  if (/^(linear|radial|conic|repeating)-gradient\(|^url\(/i.test(v)) return v;
-  return `url("${v.replace(/^ferrum:\/\/localhost\//, 'http://ferrum.localhost/').replace(/"/g, '%22')}")`;
-}
+let bgGeom = null;
+let curBlur = 0;
+window.ferrumBgRect = (g) => {
+  bgGeom = g;
+  if (window.FerrumBg) FerrumBg.applyGeometry($('#bgwrap'), bgGeom, curBlur);
+};
 
 function applyNavI18n() {
   document.title = t('page.settings');
@@ -203,16 +210,43 @@ window.ferrumHello = (d) => {
   if (d.i18n) { setI18n(d.i18n); applyNavI18n(); }
   const r = document.documentElement.style;
   for (const [k, v] of Object.entries(d.theme)) k === 'color-scheme' ? (r.colorScheme = v) : r.setProperty(k, v);
-  const img = (d.settings_background || '').trim();
-  $('#bg').style.backgroundImage = cssBackground(img);
-  $('#dim').style.background = img ? `rgba(0,0,0,${d.settings_dim})` : 'transparent';
+  if (d.bg_geom) bgGeom = d.bg_geom;
+  const eff = d.effective_settings_bg || (
+    d.settings_same_background && d.newtab
+      ? { background: d.newtab.background, dim: d.newtab.dim, blur: d.newtab.blur }
+      : { background: d.settings_background, dim: d.settings_dim, blur: 0 }
+  );
+  curBlur = Number(eff.blur) || 0;
+  const wrap = $('#bgwrap');
+  const vid = $('#bgvid');
+  FerrumBg.applyGeometry(wrap, bgGeom, curBlur);
+  const res = FerrumBg.applyMedia({ bgEl: $('#bg'), vidEl: vid, dimEl: $('#dim'), value: eff.background, dim: eff.dim, blur: curBlur, syncClock: true });
+  if (res.hasMedia) {
+    document.body.classList.add('img-dark');
+    document.body.classList.remove('img-light');
+    FerrumBg.sampleLuminance({
+      value: eff.background,
+      vidEl: vid,
+      dim: eff.dim,
+      region: bgGeom && bgGeom.stitched ? { x: bgGeom.x, y: bgGeom.y, w: window.innerWidth, h: window.innerHeight, winW: bgGeom.win_w, winH: bgGeom.win_h } : null,
+      onResult: ({ isLight }) => {
+        document.body.classList.toggle('img-light', isLight);
+        document.body.classList.toggle('img-dark', !isLight);
+      },
+    });
+  } else {
+    document.body.classList.remove('img-light', 'img-dark');
+  }
 };
 window.ferrumSettings = {
   load(d) {
     const first = !D;
     D = d;
     if (d.i18n) { setI18n(d.i18n); applyNavI18n(); }
-    ferrumHello({ theme: d.theme, settings_background: d.config.settings_background, settings_dim: d.config.settings_dim });
+    const eff = d.config.settings_same_background
+      ? { background: d.config.newtab.background, dim: d.config.newtab.dim, blur: d.config.newtab.blur }
+      : { background: d.config.settings_background, dim: d.config.settings_dim, blur: 0 };
+    ferrumHello({ theme: d.theme, effective_settings_bg: eff });
     const verEl = $('#ver');
     verEl.textContent = `Ferrum ${d.version}\nChromium ${d.chromium}`;
     verEl.style.whiteSpace = 'pre';
@@ -328,9 +362,14 @@ const S = {
       ${color('theme.text', esc(t('settings.c_text')))}${color('theme.text_muted', esc(t('settings.c_muted')))}${color('theme.border', esc(t('settings.c_border')))}</div>
     ${select('theme.mode', esc(t('settings.mode')), [['dark', t('settings.mode_dark')], ['light', t('settings.mode_light')]], esc(t('settings.mode_desc')))}
     <h2>${esc(t('settings.bgs'))}</h2>
-    ${image('theme.bg_image', esc(t('settings.bg_ui')), 'ui', esc(t('settings.bg_ui_desc')))}
-    ${image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc')))}
-    ${range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc')))}
+    <p class="fdesc">${esc(t('settings.bg_animated_hint'))}</p>
+    ${image('newtab.background', esc(t('settings.home_bg')), 'newtab', esc(t('settings.home_bg_desc')))}
+    ${range('newtab.dim', esc(t('settings.home_dim')), 0, 0.9, 0.05, '%', esc(t('settings.home_dim_desc')))}
+    ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
+    ${sw('settings_same_background', esc(t('settings.bg_same_settings')), esc(t('settings.bg_same_settings_desc')))}
+    ${sw('link_sidebar_background', esc(t('settings.bg_link_sidebar')), esc(t('settings.bg_link_sidebar_desc')))}
+    ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc')))}
+    ${cfg.link_sidebar_background ? '' : image('theme.bg_image', esc(t('settings.bg_ui')), 'ui', esc(t('settings.bg_ui_desc')))}
     <h2>${esc(t('settings.shapes'))}</h2>
     ${range('theme.radius', esc(t('settings.radius')), 0, 16, 1, 'px', esc(t('settings.radius_desc')))}
     ${range('theme.gap', esc(t('settings.gap')), 0, 20, 1, 'px', esc(t('settings.gap_desc')))}
@@ -371,6 +410,18 @@ const S = {
       <button class="pcard ${cfg.sidebar_mode === 'hidden' ? 'on' : ''}" data-setval="sidebar_mode" data-val="hidden">
         <div class="schem"><div class="s-main"></div></div>
         <strong>${esc(t('settings.mode_hidden'))}</strong><small>${esc(t('settings.mode_hidden_d'))}</small>
+      </button>
+    </div>
+    <h2>${esc(t('settings.hover_behavior'))}</h2>
+    <p class="fdesc">${esc(t('settings.hover_behavior_desc'))}</p>
+    <div class="cards">
+      <button class="pcard ${cfg.sidebar_hover_overlay !== false ? 'on' : ''}" data-setval="sidebar_hover_overlay" data-val="true">
+        <div class="schem" style="position:relative"><div class="s-main"></div><div class="s-sb" style="position:absolute;left:4px;top:4px;bottom:4px;width:24px;opacity:.92;box-shadow:2px 0 8px rgba(0,0,0,.35)"></div></div>
+        <strong>${esc(t('settings.hover_overlay'))}</strong><small>${esc(t('settings.hover_overlay_d'))}</small>
+      </button>
+      <button class="pcard ${cfg.sidebar_hover_overlay === false ? 'on' : ''}" data-setval="sidebar_hover_overlay" data-val="false">
+        <div class="schem"><div class="s-sb"></div><div class="s-main"></div></div>
+        <strong>${esc(t('settings.hover_push'))}</strong><small>${esc(t('settings.hover_push_d'))}</small>
       </button>
     </div>
     <h2>${esc(t('settings.density'))}</h2>
@@ -638,6 +689,7 @@ $('#main').addEventListener('input', (e) => {
     if (val) val.textContent = fmtVal(v, el.dataset.unit || 'px');
     document.querySelectorAll(`[data-bind="${path}"]`).forEach((o) => { if (o !== el) o.value = o.type === 'color' ? toHex(v) : v; });
     if (/^theme\.(accent|bg|surface|surface_hover|text|text_muted|border|mode)$/.test(path)) cfg.theme.name = 'Personnalisé';
+    if (path === 'settings_same_background' || path === 'link_sidebar_background') render();
     const lp = $('#live-preview');
     if (lp) lp.innerHTML = miniWin(cfg.theme);
     return;
@@ -664,7 +716,10 @@ $('#main').addEventListener('click', (e) => {
   if (!el) return;
   const d = el.dataset;
   if (d.setval) {
-    set(d.setval, d.val); render();
+    let v = d.val;
+    if (v === 'true') v = true;
+    else if (v === 'false') v = false;
+    set(d.setval, v); render();
   } else if (d.density && DENSITY_PRESETS[d.density]) {
     Object.assign(cfg.theme, DENSITY_PRESETS[d.density]); queueSave(); render();
   } else if (d.preset != null) {
@@ -691,7 +746,7 @@ $('#main').addEventListener('click', (e) => {
     const name = ($('#newpname').value || '').trim();
     if (name) send('profile_create', { name, color: $('#newpcolor').value, icon: $('#newpicon').value });
   } else if (d.upload) {
-    uploadTarget = d.upload; $('#file').value = ''; $('#file').click();
+    send('bg_pick', { target: d.upload });
   } else if (d.clear) {
     set(d.clear, ''); render();
   } else if (d.do === 'css_save') {

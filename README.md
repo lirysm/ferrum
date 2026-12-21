@@ -124,7 +124,6 @@ de panneaux et les séparateurs.
 * Extensions : Manifest V3 uniquement (Chromium a retiré MV2, donc pas uBlock Origin « complet » ;
   uBlock Origin Lite fonctionne). Les API `chrome.tabs` / `chrome.windows` sont partielles dans WebView2 :
   certaines popups (ex. uBO Lite) ne voient pas l'onglet actif.
-* Les coins inférieurs des pages sont carrés (les WebViews sont des fenêtres rectangulaires).
 * Si une extension de blocage (ex. uBlock Origin Lite) est installée, elle filtre les requêtes avant Ferrum :
   le compteur du bouclier peut alors rester à 0.
 * Les pubs YouTube changent souvent de technique : les scriptlets couvrent les règles actuelles des listes uBO,

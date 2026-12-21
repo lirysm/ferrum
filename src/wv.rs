@@ -147,6 +147,63 @@ pub fn lower(wv: &WebView) {
     }
 }
 
+/// Découpe une WebView enfant avec des coins arrondis natifs GDI (`SetWindowRgn`).
+/// Quand `round_top` vaut `false`, seuls les coins inférieurs sont arrondis (la barre d'outils gère le haut).
+pub fn set_rounded_corners(wv: &WebView, radius_px: i32, round_top: bool) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, RGN_OR};
+    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+
+    let Some(hwnd) = container(wv) else { return };
+    unsafe {
+        let mut rc = RECT::default();
+        if GetClientRect(hwnd, &mut rc).is_err() {
+            return;
+        }
+        let w = rc.right - rc.left;
+        let h = rc.bottom - rc.top;
+        if radius_px <= 0 || w <= 0 || h <= 0 {
+            let _ = SetWindowRgn(hwnd, None, true);
+            return;
+        }
+        let r = radius_px.min(w / 2).min(h / 2);
+        let d = r * 2;
+        let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d);
+        if rgn.is_invalid() {
+            return;
+        }
+        if !round_top {
+            let top = CreateRectRgn(0, 0, w, r.min(h));
+            if !top.is_invalid() {
+                let _ = CombineRgn(Some(rgn), Some(rgn), Some(top), RGN_OR);
+                let _ = DeleteObject(top.into());
+            }
+        }
+        if SetWindowRgn(hwnd, Some(rgn), true) == 0 {
+            let _ = DeleteObject(rgn.into());
+        }
+    }
+}
+
+/// Indique si les animations d'interface sont activées dans les paramètres Windows.
+pub fn animations_enabled() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+    let mut on: i32 = 1;
+    unsafe {
+        if SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut on as *mut _ as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+        {
+            return on != 0;
+        }
+    }
+    true
+}
+
 /// Raccourcis : intercepte les combinaisons avant la page.
 pub fn install_accelerators(wv: &WebView, keymap: Rc<RefCell<Keymap>>, proxy: EventLoopProxy<UserEvent>) {
     let controller = wv.controller();

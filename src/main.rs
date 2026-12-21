@@ -82,6 +82,7 @@ pub enum UserEvent {
     DevToolsReady(Id, Option<String>),
     UpdateChecked(bool, Result<Option<updater::ReleaseInfo>, String>),
     UpdateDownloaded(Result<PathBuf, String>),
+    BgPicked(String, String),
     Tick,
 }
 
@@ -100,21 +101,54 @@ const ICON_SVG: &str = include_str!("../ui/icon.svg");
 const ICON_16_SVG: &str = include_str!("../ui/icon-16.svg");
 const ICONS_JS: &str = include_str!("../ui/icons.js");
 const I18N_JS: &str = include_str!("../ui/i18n.js");
+const BG_JS: &str = include_str!("../ui/bg.js");
 
-/// Images de fond importées par l'utilisateur (dossier `backgrounds` du profil).
+/// Images et vidéos de fond importées par l'utilisateur (dossier `backgrounds` du profil).
 fn backgrounds_dir(profile: &Path) -> PathBuf {
     profile.join("backgrounds")
 }
 
-fn image_mime(name: &str) -> &'static str {
+fn media_mime(name: &str) -> &'static str {
     match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
         "png" => "image/png",
         "gif" => "image/gif",
         "webp" => "image/webp",
         "avif" => "image/avif",
         "svg" => "image/svg+xml",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "ogg" | "ogv" => "video/ogg",
+        "mov" => "video/quicktime",
         _ => "image/jpeg",
     }
+}
+
+/// Analyse un en-tête HTTP `Range: bytes=...` -> `Some((start, end))` inclusifs, bornés à `total - 1`.
+fn parse_byte_range(header: &str, total: u64) -> Option<(u64, u64)> {
+    if total == 0 {
+        return None;
+    }
+    let spec = header.trim().strip_prefix("bytes=")?.split(',').next()?.trim();
+    let (a, b) = spec.split_once('-')?;
+    if a.is_empty() {
+        let suffix = b.trim().parse::<u64>().ok()?;
+        if suffix == 0 {
+            return None;
+        }
+        let start = total.saturating_sub(suffix);
+        return Some((start, total - 1));
+    }
+    let start = a.trim().parse::<u64>().ok()?;
+    if start >= total {
+        return None;
+    }
+    let end = if b.trim().is_empty() {
+        // Tranches de 4 Mo max pour le streaming vidéo fluide et léger en RAM.
+        (start + 4 * 1024 * 1024 - 1).min(total - 1)
+    } else {
+        b.trim().parse::<u64>().ok()?.min(total - 1)
+    };
+    (start <= end).then_some((start, end))
 }
 
 fn serve(profile: &Path, _: wry::WebViewId, req: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
@@ -122,12 +156,53 @@ fn serve(profile: &Path, _: wry::WebViewId, req: Request<Vec<u8>>) -> Response<C
     if let Some(name) = path.strip_prefix("/bg/") {
         // Seulement un nom de fichier simple, jamais de chemin.
         let ok = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !name.starts_with('.');
-        if let Some(bytes) = ok.then(|| std::fs::read(backgrounds_dir(profile).join(name)).ok()).flatten() {
-            return Response::builder()
-                .header("Content-Type", image_mime(name))
-                .header("Cache-Control", "max-age=31536000")
-                .body(Cow::Owned(bytes))
-                .unwrap();
+        if ok {
+            let full = backgrounds_dir(profile).join(name);
+            if let Ok(mut file) = std::fs::File::open(&full) {
+                if let Ok(meta) = file.metadata() {
+                    use std::io::{Read, Seek, SeekFrom};
+                    let total = meta.len();
+                    let mime = media_mime(name);
+                    if let Some(range_val) = req.headers().get("range").and_then(|v| v.to_str().ok()) {
+                        match parse_byte_range(range_val, total) {
+                            Some((start, end)) => {
+                                let len = end - start + 1;
+                                if file.seek(SeekFrom::Start(start)).is_ok() {
+                                    let mut buf = Vec::with_capacity(len.min(8 * 1024 * 1024) as usize);
+                                    if (&mut file).take(len).read_to_end(&mut buf).is_ok() {
+                                        return Response::builder()
+                                            .status(206)
+                                            .header("Content-Type", mime)
+                                            .header("Accept-Ranges", "bytes")
+                                            .header("Content-Range", format!("bytes {start}-{end}/{total}"))
+                                            .header("Content-Length", buf.len().to_string())
+                                            .header("Cache-Control", "max-age=31536000")
+                                            .body(Cow::Owned(buf))
+                                            .unwrap();
+                                    }
+                                }
+                            }
+                            None => {
+                                return Response::builder()
+                                    .status(416)
+                                    .header("Content-Range", format!("bytes */{total}"))
+                                    .body(Cow::Borrowed(&b""[..]))
+                                    .unwrap();
+                            }
+                        }
+                    }
+                    let mut buf = Vec::new();
+                    if file.read_to_end(&mut buf).is_ok() {
+                        return Response::builder()
+                            .header("Content-Type", mime)
+                            .header("Accept-Ranges", "bytes")
+                            .header("Content-Length", buf.len().to_string())
+                            .header("Cache-Control", "max-age=31536000")
+                            .body(Cow::Owned(buf))
+                            .unwrap();
+                    }
+                }
+            }
         }
     }
     let (mime, body): (&str, &'static str) = match path.as_str() {
@@ -140,6 +215,7 @@ fn serve(profile: &Path, _: wry::WebViewId, req: Request<Vec<u8>>) -> Response<C
         "/common.css" => ("text/css", COMMON_CSS),
         "/icons.js" => ("text/javascript", ICONS_JS),
         "/i18n.js" => ("text/javascript", I18N_JS),
+        "/bg.js" => ("text/javascript", BG_JS),
         "/icon.svg" => ("image/svg+xml", ICON_SVG),
         "/favicon.ico" => ("image/svg+xml", ICON_16_SVG),
         _ => {
@@ -471,6 +547,10 @@ struct App {
     fullscreen_tab: Option<Id>,
     window_fullscreen: bool,
     sidebar_peek: bool,
+    sidebar_overlay: Option<WebView>,
+    sidebar_overlay_ready: bool,
+    peek_progress: f64,
+    peek_last: Option<Instant>,
     sidebar_restore: String,
     toast: Option<(String, Instant)>,
     blocked_dirty: bool,
@@ -659,6 +739,10 @@ impl App {
             fullscreen_tab: None,
             window_fullscreen: false,
             sidebar_peek: false,
+            sidebar_overlay: None,
+            sidebar_overlay_ready: false,
+            peek_progress: 0.0,
+            peek_last: None,
             sidebar_restore: "full".into(),
             toast: None,
             blocked_dirty: false,
@@ -680,6 +764,9 @@ impl App {
         app.refresh_extensions();
         app.relayout();
         app.ensure_palette();
+        if app.cfg.sidebar_mode == "hidden" && app.cfg.sidebar_hover_overlay && app.cfg.theme.sidebar_position != "top" {
+            app.ensure_sidebar_overlay();
+        }
         if !app.private && app.cfg.check_updates && std::env::var_os("FERRUM_NO_UPDATE_CHECK").is_none() {
             app.check_for_updates(false);
         }
@@ -811,9 +898,14 @@ impl App {
         let g = t.gap.max(0.0);
         // Hors plein écran, on garde une marge pour attraper les bords et redimensionner la fenêtre.
         let o = if self.maximized() { g } else { g.max(RESIZE_MARGIN) };
-        let sw = match self.sidebar_mode() {
+        let sw = match self.cfg.sidebar_mode.as_str() {
             "full" => t.sidebar_width.clamp(160.0, 600.0),
             "icons" => ICON_RAIL,
+            "hidden" if self.fullscreen_tab.is_none() && !self.cfg.sidebar_hover_overlay && t.sidebar_position != "top" => {
+                let p = self.peek_progress.clamp(0.0, 1.0);
+                let eased = if self.sidebar_peek { 1.0 - (1.0 - p).powi(3) } else { p * p * (3.0 - 2.0 * p) };
+                t.sidebar_width.clamp(160.0, 600.0) * eased
+            }
             _ => 0.0,
         };
         if t.sidebar_position == "top" {
@@ -1048,6 +1140,10 @@ impl App {
             Some(t) => vec![t],
             None => self.session.panes.clone(),
         };
+        let scale = self.window.scale_factor();
+        let b = self.cfg.theme.pane_border.clamp(0.0, 4.0);
+        let r_px = if self.fullscreen_tab.is_some() { 0 } else { ((self.cfg.theme.radius - b).max(0.0) * scale).round() as i32 };
+        let round_top = self.toolbar_h() <= 0.0 || self.fullscreen_tab.is_some();
         for id in &panes {
             self.ensure_view(*id);
         }
@@ -1059,6 +1155,7 @@ impl App {
                     position: LogicalPosition::new(c.x, c.y).into(),
                     size: LogicalSize::new(c.w, c.h).into(),
                 });
+                wv::set_rounded_corners(&live.wv, r_px, round_top);
                 if !live.visible {
                     if live.suspended {
                         wv::set_low_memory(&live.wv, false);
@@ -1083,6 +1180,7 @@ impl App {
             let c = self.content_rect(lay.frames.first().copied().unwrap_or(lay.area));
             if let Some(h) = &self.home {
                 let _ = h.set_bounds(Rect { position: LogicalPosition::new(c.x, c.y).into(), size: LogicalSize::new(c.w, c.h).into() });
+                wv::set_rounded_corners(h, r_px, round_top);
                 let _ = h.set_visible(true);
             }
         } else if let Some(h) = &self.home {
@@ -1090,20 +1188,145 @@ impl App {
         }
         // DevTools intégrés
         if let (Some(dt_r), Some(dt)) = (lay.devtools, &self.devtools_wv) {
-            let b = self.cfg.theme.pane_border.clamp(0.0, 4.0);
             let _ = dt.set_bounds(Rect {
                 position: LogicalPosition::new(dt_r.x + b, dt_r.y + DT_HEAD_H).into(),
                 size: LogicalSize::new((dt_r.w - 2.0 * b).max(10.0), (dt_r.h - DT_HEAD_H - b).max(10.0)).into(),
             });
+            wv::set_rounded_corners(dt, r_px, false);
             let _ = dt.set_visible(true);
         } else if let Some(dt) = &self.devtools_wv {
             let _ = dt.set_visible(false);
         }
         wv::lower(&self.ui);
+        self.position_sidebar_overlay();
         self.position_palette();
+        self.sync_bg_rects(&lay);
         self.update_title();
         self.ui_dirty = true;
         self.session_dirty = true;
+    }
+
+    fn ensure_sidebar_overlay(&mut self) {
+        if self.sidebar_overlay.is_some() {
+            return;
+        }
+        let p = self.proxy.clone();
+        let prof_serve = self.profile.clone();
+        let (r, g, b, a) = parse_hex_color(&self.cfg.theme.bg);
+        let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_url("ferrum://localhost/ui?overlay=1")
+            .with_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(240.0, 600.0).into() })
+            .with_visible(false)
+            .with_custom_protocol("ferrum".into(), move |wid, req| serve(&prof_serve, wid, req))
+            .with_ipc_handler(move |req| {
+                let _ = p.send_event(UserEvent::UiIpc(req.into_body()));
+            })
+            .with_background_color((r, g, b, a))
+            .with_clipboard(true)
+            .with_hotkeys_zoom(false)
+            .with_browser_extensions_enabled(true)
+            .with_environment(self.env.clone())
+            .with_default_context_menus(cfg!(debug_assertions))
+            .with_theme(if self.cfg.theme.mode == "light" { wry::Theme::Light } else { wry::Theme::Dark })
+            .build_as_child(&self.window);
+        if let Ok(ov) = built {
+            wv::install_accelerators(&ov, self.keymap.clone(), self.proxy.clone());
+            install_got_focus(&ov, self.proxy.clone());
+            self.sidebar_overlay = Some(ov);
+        }
+    }
+
+    fn position_sidebar_overlay(&mut self) {
+        let Some(ov) = &self.sidebar_overlay else { return };
+        let p = self.peek_progress.clamp(0.0, 1.0);
+        let active = self.cfg.sidebar_mode == "hidden"
+            && self.cfg.sidebar_hover_overlay
+            && self.cfg.theme.sidebar_position != "top"
+            && self.fullscreen_tab.is_none()
+            && p > 0.001;
+        if !active {
+            let _ = ov.set_visible(false);
+            return;
+        }
+        let (w, h) = self.logical_size();
+        let sw = self.cfg.theme.sidebar_width.clamp(180.0, 520.0);
+        let right = self.cfg.theme.sidebar_position == "right";
+        let eased = if self.sidebar_peek { 1.0 - (1.0 - p).powi(3) } else { p * p * (3.0 - 2.0 * p) };
+        let x = if right { w - sw * eased } else { -sw * (1.0 - eased) };
+        let scale = self.window.scale_factor();
+        let r_px = (self.cfg.theme.radius.max(0.0) * scale).round() as i32;
+        let _ = ov.set_bounds(Rect {
+            position: LogicalPosition::new(x, 0.0).into(),
+            size: LogicalSize::new(sw, h).into(),
+        });
+        wv::set_rounded_corners(ov, r_px, true);
+        let _ = ov.set_visible(true);
+        wv::raise(ov);
+        if let (Some(pal), true) = (&self.palette, self.palette_open) {
+            wv::raise(pal);
+        }
+        if let Some(pop) = &self.popup {
+            wv::raise(pop);
+        }
+    }
+
+    fn is_cursor_over_sidebar_or_edge(&self) -> bool {
+        use windows::Win32::Foundation::{HWND, POINT};
+        use windows::Win32::Graphics::Gdi::ScreenToClient;
+        let (cx, cy) = cursor_pos();
+        let mut pt = POINT { x: cx, y: cy };
+        unsafe {
+            let hwnd = HWND(self.window.hwnd() as _);
+            if !ScreenToClient(hwnd, &mut pt).as_bool() {
+                return false;
+            }
+        }
+        let scale = self.window.scale_factor().max(0.5);
+        let lx = pt.x as f64 / scale;
+        let ly = pt.y as f64 / scale;
+        let (w, h) = self.logical_size();
+        if ly < 0.0 || ly > h {
+            return false;
+        }
+        let sw = self.cfg.theme.sidebar_width.clamp(180.0, 520.0);
+        if self.cfg.theme.sidebar_position == "right" {
+            lx >= w - sw - 6.0 && lx <= w + 4.0
+        } else {
+            lx >= -4.0 && lx <= sw + 6.0
+        }
+    }
+
+    fn bg_geom_for(&self, _lay: &Layout, rect: Option<R>) -> Value {
+        let (win_w, win_h) = self.logical_size();
+        let r = rect.unwrap_or(R { x: 0.0, y: 0.0, w: win_w, h: win_h });
+        json!({
+            "stitched": self.cfg.link_sidebar_background && self.fullscreen_tab.is_none(),
+            "win_w": win_w,
+            "win_h": win_h,
+            "x": r.x,
+            "y": r.y,
+        })
+    }
+
+    fn sync_bg_rects(&self, lay: &Layout) {
+        if self.session.panes.is_empty() {
+            if let Some(h) = &self.home {
+                let c = self.content_rect(lay.frames.first().copied().unwrap_or(lay.area));
+                let geom = self.bg_geom_for(lay, Some(c));
+                let _ = h.evaluate_script(&format!("window.ferrumBgRect && ferrumBgRect({geom})"));
+            }
+        } else {
+            for (i, id) in self.session.panes.iter().enumerate() {
+                if let Some(live) = self.views.get(id) {
+                    if live.visible && live.snap.url.starts_with(INTERNAL) {
+                        let frame = lay.frames.get(i).copied().unwrap_or(lay.area);
+                        let c = self.content_rect(frame);
+                        let geom = self.bg_geom_for(lay, Some(c));
+                        let _ = live.wv.evaluate_script(&format!("window.ferrumBgRect && ferrumBgRect({geom})"));
+                    }
+                }
+            }
+        }
     }
 
     /// Crée la vue « page d'accueil ». Toute navigation depuis cette page ouvre un vrai onglet.
@@ -1366,6 +1589,12 @@ impl App {
                     let _ = v.evaluate_script("history.forward()");
                 }
             }
+            "home" => {
+                if let Some(a) = active {
+                    let url = self.cfg.new_tab_url.clone();
+                    self.navigate(a, &url);
+                }
+            }
             "split_new" => self.open_palette("split"),
             "split_close" => {
                 let i = self.session.focused_pane;
@@ -1573,6 +1802,11 @@ impl App {
         }
         self.cfg.sidebar_mode = mode.to_string();
         self.sidebar_peek = false;
+        self.peek_progress = 0.0;
+        self.peek_last = None;
+        if mode == "hidden" && self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" {
+            self.ensure_sidebar_overlay();
+        }
         self.config_dirty = true;
         self.relayout();
     }
@@ -1618,6 +1852,8 @@ impl App {
         if let Some(p) = &self.palette {
             let r = self.palette_rect();
             let _ = p.set_bounds(Rect { position: LogicalPosition::new(r.x, r.y).into(), size: LogicalSize::new(r.w, r.h).into() });
+            let r_px = (self.cfg.theme.radius.max(0.0) * self.window.scale_factor()).round() as i32;
+            wv::set_rounded_corners(p, r_px, true);
         }
     }
 
@@ -1851,6 +2087,10 @@ impl App {
         self.palette_open = false;
         if let Some(p) = &self.palette {
             let _ = p.set_visible(false);
+        }
+        if self.sidebar_peek && self.cfg.sidebar_hover_overlay && !self.is_cursor_over_sidebar_or_edge() {
+            self.sidebar_peek = false;
+            self.peek_last = Some(Instant::now());
         }
         if refocus {
             self.focus_active();
@@ -2136,10 +2376,16 @@ impl App {
         let px = x.clamp(8.0, (w - pw - 8.0).max(8.0));
         let py = (above - ph).clamp(8.0, (h - ph - 8.0).max(8.0));
         let _ = v.set_bounds(Rect { position: LogicalPosition::new(px, py).into(), size: LogicalSize::new(pw, ph).into() });
+        let r_px = (self.cfg.theme.radius.max(0.0) * self.window.scale_factor()).round() as i32;
+        wv::set_rounded_corners(v, r_px, true);
     }
 
     fn close_popup(&mut self) {
         if self.popup.take().is_some() {
+            if self.sidebar_peek && self.cfg.sidebar_hover_overlay && !self.is_cursor_over_sidebar_or_edge() {
+                self.sidebar_peek = false;
+                self.peek_last = Some(Instant::now());
+            }
             self.focus_active();
         }
     }
@@ -2218,9 +2464,27 @@ impl App {
 
     // ----- état envoyé à l'interface ------------------------------------------
 
+    fn effective_ui_bg(&self) -> (String, f64, f64) {
+        if self.cfg.link_sidebar_background {
+            if !self.cfg.newtab.background.trim().is_empty() {
+                return (self.cfg.newtab.background.clone(), self.cfg.newtab.dim, self.cfg.newtab.blur);
+            }
+        }
+        (self.cfg.theme.bg_image.clone(), 0.0, 0.0)
+    }
+
+    fn effective_settings_bg(&self) -> (String, f64, f64) {
+        if self.cfg.settings_same_background {
+            (self.cfg.newtab.background.clone(), self.cfg.newtab.dim, self.cfg.newtab.blur)
+        } else {
+            (self.cfg.settings_background.clone(), self.cfg.settings_dim, 0.0)
+        }
+    }
+
     fn theme_vars(&self) -> Value {
         let t = &self.cfg.theme;
-        json!({
+        let sb = config::adaptive_sidebar_vars(t);
+        let mut obj = json!({
             "--accent": t.accent, "--bg": t.bg, "--bg-image": css_background(&t.bg_image),
             "--surface": t.surface, "--surface-hover": t.surface_hover, "--text": t.text,
             "--text-muted": t.text_muted, "--border": t.border, "--font": t.font_family,
@@ -2228,7 +2492,13 @@ impl App {
             "--gap": format!("{}px", t.gap), "--sidebar-w": format!("{}px", t.sidebar_width),
             "--toolbar-h": format!("{}px", t.toolbar_height), "--tab-h": format!("{}px", t.tab_height),
             "--pane-border": format!("{}px", t.pane_border), "color-scheme": t.mode,
-        })
+        });
+        if let Some(m) = obj.as_object_mut() {
+            for (k, v) in sb {
+                m.insert(k.to_string(), Value::String(v));
+            }
+        }
+        obj
     }
 
     fn ui_state(&self) -> Value {
@@ -2337,10 +2607,17 @@ impl App {
                 "mode": self.sidebar_mode(),
                 "setting": self.cfg.sidebar_mode,
                 "peek": self.sidebar_peek,
+                "hover_overlay": self.cfg.sidebar_hover_overlay,
                 "position": self.cfg.theme.sidebar_position,
                 "rect": lay.sidebar.json(),
                 "style": self.cfg.theme.sidebar_style,
                 "tab_style": self.cfg.theme.tab_style,
+            },
+            "ui_bg": {
+                "value": self.effective_ui_bg().0,
+                "dim": self.effective_ui_bg().1,
+                "blur": self.effective_ui_bg().2,
+                "linked": self.cfg.link_sidebar_background,
             },
             "home": self.session.panes.is_empty() && self.fullscreen_tab.is_none(),
             "home_frame": lay.frames.first().copied().unwrap_or(lay.area).json(),
@@ -2382,6 +2659,37 @@ impl App {
         if self.win_drag.is_some() && self.step_win_drag() {
             wake = Some(Instant::now() + Duration::from_millis(8));
         }
+        if let Some(last) = self.peek_last {
+            let now = Instant::now();
+            let dt = now.duration_since(last).as_secs_f64();
+            self.peek_last = Some(now);
+            let target = if self.sidebar_peek { 1.0 } else { 0.0 };
+            let dur = if self.sidebar_peek { 0.21 } else { 0.18 };
+            if !wv::animations_enabled() {
+                self.peek_progress = target;
+            } else if target > self.peek_progress {
+                self.peek_progress = (self.peek_progress + dt / dur).min(target);
+            } else {
+                self.peek_progress = (self.peek_progress - dt / dur).max(target);
+            }
+            if self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" {
+                self.position_sidebar_overlay();
+            } else {
+                self.relayout();
+            }
+            if (self.peek_progress - target).abs() <= 0.001 {
+                self.peek_progress = target;
+                self.peek_last = None;
+                if self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" {
+                    self.position_sidebar_overlay();
+                } else {
+                    self.relayout();
+                }
+            } else {
+                let nxt = now + Duration::from_millis(8);
+                wake = Some(wake.map_or(nxt, |w| w.min(nxt)));
+            }
+        }
         if let Some(at) = self.refocus_at {
             if Instant::now() >= at {
                 self.refocus_at = None;
@@ -2407,7 +2715,15 @@ impl App {
             self.blocked_dirty = false;
             self.last_push = Instant::now();
             let state = self.ui_state();
-            let _ = self.ui.evaluate_script(&format!("ferrum.render({state})"));
+            let js = format!("ferrum.render({state})");
+            let _ = self.ui.evaluate_script(&js);
+            if self.sidebar_overlay_ready
+                && (self.sidebar_peek || self.peek_progress > 0.0 || self.cfg.sidebar_mode == "hidden")
+            {
+                if let Some(ov) = &self.sidebar_overlay {
+                    let _ = ov.evaluate_script(&js);
+                }
+            }
         }
         wake
     }
@@ -2488,7 +2804,9 @@ impl App {
     }
 
     /// Données envoyées aux pages internes (thème, accueil, fonds).
-    fn hello_data(&self) -> Value {
+    fn hello_data_for(&self, rect: Option<R>) -> Value {
+        let lay = self.layout();
+        let (s_bg, s_dim, s_blur) = self.effective_settings_bg();
         json!({
             "i18n": self.i18n.dict_json(),
             "theme": self.theme_vars(),
@@ -2497,25 +2815,44 @@ impl App {
             "newtab": self.cfg.newtab,
             "settings_background": self.cfg.settings_background,
             "settings_dim": self.cfg.settings_dim,
+            "settings_same_background": self.cfg.settings_same_background,
+            "link_sidebar_background": self.cfg.link_sidebar_background,
+            "effective_settings_bg": { "background": s_bg, "dim": s_dim, "blur": s_blur },
+            "bg_geom": self.bg_geom_for(&lay, rect),
             "search_name": self.cfg.search_name,
             "blocked_total": *self.adblock.total.borrow(),
         })
     }
 
     fn broadcast_theme(&self) {
-        let data = self.hello_data();
+        let lay = self.layout();
         if let Some(h) = &self.home {
+            let c = self.content_rect(lay.frames.first().copied().unwrap_or(lay.area));
+            let data = self.hello_data_for(Some(c));
             let _ = h.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
         }
-        for live in self.views.values() {
-            if live.snap.url.starts_with(INTERNAL) {
-                let _ = live.wv.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
+        for (i, id) in self.session.panes.iter().enumerate() {
+            if let Some(live) = self.views.get(id) {
+                if live.snap.url.starts_with(INTERNAL) {
+                    let frame = lay.frames.get(i).copied().unwrap_or(lay.area);
+                    let c = self.content_rect(frame);
+                    let data = self.hello_data_for(Some(c));
+                    let _ = live.wv.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
+                }
             }
         }
     }
 
     fn apply_config(&mut self, new: Config) {
         let old = std::mem::replace(&mut self.cfg, new);
+        if old.sidebar_hover_overlay != self.cfg.sidebar_hover_overlay {
+            self.sidebar_peek = false;
+            self.peek_progress = 0.0;
+            self.peek_last = None;
+            if self.cfg.sidebar_mode == "hidden" && self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" {
+                self.ensure_sidebar_overlay();
+            }
+        }
         *self.keymap.borrow_mut() = Keymap::from_config(&self.cfg.keybindings);
         *self.adblock.cfg.borrow_mut() = self.cfg.adblock.clone();
         if old.adblock.lists != self.cfg.adblock.lists || old.adblock.custom_rules != self.cfg.adblock.custom_rules {
@@ -2823,6 +3160,16 @@ impl App {
                     self.broadcast_settings();
                 }
             },
+            UserEvent::BgPicked(target, file) => {
+                let url = format!("ferrum://localhost/bg/{file}");
+                let mut c = self.cfg.clone();
+                match target.as_str() {
+                    "settings" => c.settings_background = url,
+                    "ui" => c.theme.bg_image = url,
+                    _ => c.newtab.background = url,
+                }
+                self.apply_config(c);
+            }
             UserEvent::Tick => self.tick(),
         }
     }
@@ -2916,6 +3263,14 @@ impl App {
         }
         match cmd {
             "ready" => {
+                if v["overlay"].as_bool() == Some(true) {
+                    self.sidebar_overlay_ready = true;
+                    if let Some(ov) = &self.sidebar_overlay {
+                        let state = self.ui_state();
+                        let _ = ov.evaluate_script(&format!("ferrum.render({state})"));
+                    }
+                    return;
+                }
                 self.ui_ready = true;
                 self.ui_dirty = true;
             }
@@ -3196,9 +3551,27 @@ impl App {
             }
             "sidebar_peek" => {
                 let on = v["on"].as_bool().unwrap_or(false);
-                if self.cfg.sidebar_mode == "hidden" && on != self.sidebar_peek {
-                    self.sidebar_peek = on;
-                    self.relayout();
+                if self.cfg.sidebar_mode == "hidden" {
+                    if !on && (self.palette_open || self.popup.is_some()) {
+                        return;
+                    }
+                    if !on && self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" && self.is_cursor_over_sidebar_or_edge() {
+                        return;
+                    }
+                    if on != self.sidebar_peek {
+                        self.sidebar_peek = on;
+                        self.peek_last = Some(Instant::now());
+                        if !wv::animations_enabled() {
+                            self.peek_progress = if on { 1.0 } else { 0.0 };
+                        }
+                        if self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" {
+                            self.ensure_sidebar_overlay();
+                            self.position_sidebar_overlay();
+                            self.ui_dirty = true;
+                        } else {
+                            self.relayout();
+                        }
+                    }
                 }
             }
             "ext_popup" => {
@@ -3361,6 +3734,13 @@ impl App {
                     self.open_ext_popup(&eid, (w - 380.0).max(16.0), (h - 24.0).max(120.0));
                 } else {
                     self.open_internal("ferrum://settings#extensions");
+                }
+            }
+            "pane_home" => {
+                let idx = v["index"].as_u64().unwrap_or(self.session.focused_pane as u64) as usize;
+                if let Some(&tid) = self.session.panes.get(idx) {
+                    let url = self.cfg.new_tab_url.clone();
+                    self.navigate(tid, &url);
                 }
             }
             "update_install" => {
@@ -3541,7 +3921,18 @@ impl App {
         }
         match cmd {
             "hello" => {
-                let data = self.hello_data();
+                let lay = self.layout();
+                let rect = if id == HOME_ID {
+                    Some(self.content_rect(lay.frames.first().copied().unwrap_or(lay.area)))
+                } else {
+                    self.session
+                        .panes
+                        .iter()
+                        .position(|p| *p == id)
+                        .and_then(|i| lay.frames.get(i).copied())
+                        .map(|f| self.content_rect(f))
+                };
+                let data = self.hello_data_for(rect);
                 if let Some(v) = self.view_of(id) {
                     let _ = v.evaluate_script(&format!("window.ferrumHello && ferrumHello({data})"));
                 }
@@ -3590,7 +3981,12 @@ impl App {
                 self.ui_dirty = true;
                 self.toast(self.i18n.t("toast.css_saved").to_string());
             }
-            // Image de fond choisie dans les paramètres : copiée dans le profil, servie par ferrum://localhost/bg/
+            // Sélecteur natif Windows (images, GIF, vidéos MP4/WebM/OGG/MOV) sans passer par base64.
+            "bg_pick" => {
+                let target = v["target"].as_str().unwrap_or("newtab").to_string();
+                pick_bg_file(target, self.profile.clone(), self.proxy.clone());
+            }
+            // Image/vidéo de fond choisie via <input type="file"> : copiée dans le profil, servie par ferrum://localhost/bg/
             "bg_upload" => {
                 let target = v["target"].as_str().unwrap_or("newtab").to_string();
                 let name = v["name"].as_str().unwrap_or("image.jpg");
@@ -3605,7 +4001,7 @@ impl App {
                         let mut c = self.cfg.clone();
                         match target.as_str() {
                             "settings" => c.settings_background = url,
-                            "ui" => c.theme.bg_image = format!("url(\"{INTERNAL}bg/{file}\")"),
+                            "ui" => c.theme.bg_image = url,
                             _ => c.newtab.background = url,
                         }
                         self.apply_config(c);
@@ -4093,6 +4489,7 @@ fn run() -> anyhow::Result<()> {
                 if let Some(td) = app.private_temp_dir.take() {
                     app.views.clear();
                     app.home = None;
+                    app.sidebar_overlay = None;
                     app.palette = None;
                     app.popup = None;
                     app.devtools_wv = None;
@@ -4113,8 +4510,83 @@ fn run() -> anyhow::Result<()> {
     });
 }
 
+/// Ouvre un sélecteur natif Windows (images, GIF et vidéos MP4/WebM/OGG/MOV)
+/// et copie le fichier sélectionné dans `backgrounds/` sans charger tout le fichier en base64.
+fn pick_bg_file(target: String, profile: PathBuf, proxy: EventLoopProxy<UserEvent>) {
+    std::thread::spawn(move || {
+        use windows::core::w;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+        use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH};
+        unsafe {
+            let hr = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let uninit = hr.is_ok();
+            let chosen = (|| -> Option<PathBuf> {
+                let dlg: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+                let specs = [
+                    COMDLG_FILTERSPEC {
+                        pszName: w!("Images et vidéos"),
+                        pszSpec: w!("*.png;*.jpg;*.jpeg;*.gif;*.webp;*.avif;*.svg;*.mp4;*.m4v;*.webm;*.ogg;*.ogv;*.mov"),
+                    },
+                    COMDLG_FILTERSPEC { pszName: w!("Tous les fichiers"), pszSpec: w!("*.*") },
+                ];
+                let _ = dlg.SetFileTypes(&specs);
+                let _ = dlg.SetOptions(FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM);
+                dlg.Show(None).ok()?;
+                let item = dlg.GetResult().ok()?;
+                let pw = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+                let s = pw.to_string().ok();
+                CoTaskMemFree(Some(pw.0 as *const _));
+                s.map(PathBuf::from)
+            })();
+            if uninit {
+                CoUninitialize();
+            }
+            if let Some(src) = chosen {
+                let ext: String = src
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .unwrap_or("bin")
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .take(5)
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                let safe_target: String = target.chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect();
+                let file = format!("{}-{}.{}", if safe_target.is_empty() { "bg" } else { &safe_target }, session::now_secs(), ext);
+                let dir = backgrounds_dir(&profile);
+                if std::fs::create_dir_all(&dir).is_ok() && std::fs::copy(&src, dir.join(&file)).is_ok() {
+                    let _ = proxy.send_event(UserEvent::BgPicked(target, file));
+                }
+            }
+        }
+    });
+}
+
 /// Icône embarquée dans l'exécutable par build.rs (ressource n°1, assets/ferrum.ico).
 fn load_icon() -> Option<tao::window::Icon> {
     use tao::platform::windows::IconExtWindows;
     tao::window::Icon::from_resource(1, None).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_byte_ranges() {
+        assert_eq!(parse_byte_range("bytes=0-15", 100), Some((0, 15)));
+        assert_eq!(parse_byte_range("bytes=10-999", 100), Some((10, 99)));
+        assert_eq!(parse_byte_range("bytes=-20", 100), Some((80, 99)));
+        assert_eq!(parse_byte_range("bytes=50-", 100), Some((50, 99)));
+        assert_eq!(parse_byte_range("bytes=100-120", 100), None);
+        assert_eq!(parse_byte_range("bytes=-0", 100), None);
+        assert_eq!(parse_byte_range("bytes=0-0", 0), None);
+        assert_eq!(parse_byte_range("invalid", 100), None);
+        assert_eq!(media_mime("clip.MP4"), "video/mp4");
+        assert_eq!(media_mime("anim.webm"), "video/webm");
+        assert_eq!(media_mime("loop.gif"), "image/gif");
+    }
 }

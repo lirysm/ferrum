@@ -7,10 +7,13 @@
 <link rel="stylesheet" href="/common.css">
 <script src="/icons.js"></script>
 <script src="/i18n.js"></script>
+<script src="/bg.js"></script>
 <style>
 html, body { overflow: hidden; }
-#bg { position: fixed; inset: -40px; background-size: cover; background-position: center; z-index: 0; }
-#dim { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+#bgwrap { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+#bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+#bgvid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+#dim { position: absolute; inset: 0; pointer-events: none; }
 main {
   position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 22px; padding: 0 24px 8vh;
@@ -18,19 +21,25 @@ main {
 body.top main { justify-content: flex-start; padding-top: 16vh; }
 #clock { font-size: 64px; font-weight: 300; letter-spacing: -1px; line-height: 1; font-variant-numeric: tabular-nums; }
 #greet { font-size: 15px; color: var(--text-muted); margin-top: -12px; }
-body.img #greet { color: color-mix(in srgb, #fff 80%, transparent); }
-body.img { color: #fff; }
+body.img-dark #greet { color: rgba(255,255,255,.82); }
+body.img-dark { color: #fff; }
+body.img-light #greet { color: rgba(22,24,28,.75); }
+body.img-light { color: #16181c; }
 form { width: min(600px, 100%); position: relative; }
 #q {
   width: 100%; height: 46px; border-radius: var(--radius); padding: 0 16px 0 44px; font-size: 15px;
   background: var(--surface); border: 1px solid var(--border);
 }
-body.img #q { background: color-mix(in srgb, var(--surface) 78%, transparent); backdrop-filter: blur(14px); border-color: color-mix(in srgb, #fff 14%, transparent); color: var(--text); }
+body.img-dark #q { background: color-mix(in srgb, #181a1f 74%, transparent); backdrop-filter: blur(14px); border-color: rgba(255,255,255,.16); color: #f4f6f8; }
+body.img-light #q { background: rgba(255,255,255,.78); backdrop-filter: blur(14px); border-color: rgba(0,0,0,.14); color: #16181c; }
 form .icon { position: absolute; left: 15px; top: 14px; width: 18px; height: 18px; color: var(--text-muted); }
+body.img-dark form .icon { color: rgba(255,255,255,.72); }
+body.img-light form .icon { color: rgba(22,24,28,.62); }
 #dial { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(640px, 100%); }
 .d { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 84px; padding: 10px 4px; border-radius: var(--radius); text-decoration: none; color: inherit; }
 .d:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
-body.img .d:hover { background: rgba(255,255,255,.1); }
+body.img-dark .d:hover { background: rgba(255,255,255,.12); }
+body.img-light .d:hover { background: rgba(0,0,0,.08); }
 .d .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--border); font-weight: 600; }
 .d .ic img { width: 20px; height: 20px; }
 .d span { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -46,7 +55,7 @@ body.private #priv { display: flex; }
 </style>
 </head>
 <body>
-<div id="bg"></div><div id="dim"></div>
+<div id="bgwrap"><div id="bg"></div><video id="bgvid" autoplay loop muted playsinline></video><div id="dim"></div></div>
 <main>
   <div id="clock"></div>
   <div id="greet"></div>
@@ -63,13 +72,12 @@ const send = (cmd, o = {}) => window.ipc && window.ipc.postMessage(JSON.stringif
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/// Valeur de fond : URL d'image, ferrum://…, ou valeur CSS (dégradé, url(...)).
-function cssBackground(v) {
-  v = (v || '').trim();
-  if (!v) return 'none';
-  if (/^(linear|radial|conic|repeating)-gradient\(|^url\(/i.test(v)) return v;
-  return `url("${v.replace(/^ferrum:\/\/localhost\//, 'http://ferrum.localhost/').replace(/"/g, '%22')}")`;
-}
+let bgGeom = null;
+let curBlur = 0;
+window.ferrumBgRect = (g) => {
+  bgGeom = g;
+  if (window.FerrumBg) FerrumBg.applyGeometry($('#bgwrap'), bgGeom, curBlur);
+};
 
 window.ferrumHello = (d) => {
   if (d.i18n) setI18n(d.i18n);
@@ -81,11 +89,28 @@ window.ferrumHello = (d) => {
   $('#privtitle').textContent = t('newtab.private_title');
   $('#privdesc').textContent = t('newtab.private_desc');
   const n = d.newtab;
-  const hasImg = !!(n.background || '').trim();
-  $('#bg').style.backgroundImage = cssBackground(n.background);
-  $('#bg').style.filter = n.blur ? `blur(${n.blur}px)` : '';
-  $('#dim').style.background = hasImg ? `rgba(0,0,0,${n.dim})` : 'transparent';
-  document.body.classList.toggle('img', hasImg);
+  curBlur = Number(n.blur) || 0;
+  if (d.bg_geom) bgGeom = d.bg_geom;
+  const wrap = $('#bgwrap');
+  const vid = $('#bgvid');
+  FerrumBg.applyGeometry(wrap, bgGeom, curBlur);
+  const res = FerrumBg.applyMedia({ bgEl: $('#bg'), vidEl: vid, dimEl: $('#dim'), value: n.background, dim: n.dim, blur: curBlur, syncClock: true });
+  if (res.hasMedia) {
+    document.body.classList.add('img-dark');
+    document.body.classList.remove('img-light');
+    FerrumBg.sampleLuminance({
+      value: n.background,
+      vidEl: vid,
+      dim: n.dim,
+      region: bgGeom && bgGeom.stitched ? { x: bgGeom.x, y: bgGeom.y, w: window.innerWidth, h: window.innerHeight, winW: bgGeom.win_w, winH: bgGeom.win_h } : null,
+      onResult: ({ isLight }) => {
+        document.body.classList.toggle('img-light', isLight);
+        document.body.classList.toggle('img-dark', !isLight);
+      },
+    });
+  } else {
+    document.body.classList.remove('img-light', 'img-dark');
+  }
   document.body.classList.toggle('top', n.align === 'top');
   $('#clock').style.display = n.show_clock ? '' : 'none';
   $('#greet').textContent = n.greeting || '';
