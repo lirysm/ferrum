@@ -26,6 +26,8 @@ Windows 10 à jour. S'il manque, l'installeur propose de l'obtenir
 Au premier lancement, les listes de blocage (~10 Mo) sont téléchargées en arrière-plan.
 Le binaire n'étant pas signé, Windows SmartScreen peut afficher un avertissement : « Informations complémentaires » → « Exécuter quand même ».
 
+À l'ouverture, Ferrum vérifie automatiquement les nouvelles versions sur GitHub Releases (désactivable dans Paramètres → Recherche et démarrage) et affiche un bandeau pour télécharger et lancer la mise à jour (installeur Windows) ou ouvrir la page de la release (version portable).
+
 ## Compiler depuis les sources
 
 Prérequis : [Rust](https://rustup.rs) (toolchain MSVC) et Windows.
@@ -101,6 +103,7 @@ src/
   shortcuts.rs   parsing "Ctrl+Shift+T" -> touche virtuelle
   blocker.rs     adblock-rust : listes, cache compilé, filtrage réseau/cosmétique
   extensions.rs  Chrome Web Store (CRX2/CRX3), manifest, API extensions WebView2
+  updater.rs     vérification GitHub Releases, téléchargement et lancement de l'installeur
   wv.rs          hooks WebView2 bas niveau (requêtes, injection précoce, focus, mémoire, z-order)
 ui/              pages internes embarquées dans le binaire (ferrum://…)
   shell.html     barre latérale + cadres des panneaux (WebView placée DERRIÈRE les pages)
