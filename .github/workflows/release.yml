@@ -40,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist\portable | Out-Null
-          Copy-Item target\release\ferrum.exe, LICENSE, README.md dist\portable\
+          Copy-Item target\release\ferrum.exe, LICENSE, README.md, CHANGELOG.md, CUSTOM-CSS.md dist\portable\
           Compress-Archive -Path dist\portable\* -DestinationPath "dist\Ferrum-${{ steps.v.outputs.version }}-portable.zip"
 
       - name: Publication

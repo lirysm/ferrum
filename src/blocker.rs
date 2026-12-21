@@ -106,13 +106,16 @@ impl Blocker {
         if engine.deserialize(&bytes).is_err() {
             return (None, true);
         }
+        drop(bytes);
         let sources: Vec<String> = std::fs::read_to_string(sources_path(profile))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
         let mut missing_resources = true;
         if let Ok(text) = std::fs::read_to_string(dir(profile).join("resources.json")) {
-            if let Ok(res) = serde_json::from_str::<Vec<Resource>>(&text) {
+            let parsed = serde_json::from_str::<Vec<Resource>>(&text);
+            drop(text);
+            if let Ok(res) = parsed {
                 engine.use_resources(res);
                 missing_resources = false;
             }

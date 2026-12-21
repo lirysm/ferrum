@@ -148,6 +148,73 @@ main.fade { animation: sectIn 180ms var(--ease-out); }
 .schem .s-stack { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .fdesc { font-size: 12px; color: var(--text-muted); margin: 4px 0 6px; line-height: 1.45; }
 code { font: 12px "Cascadia Mono", Consolas, monospace; }
+
+/* Puces de variables pour le message de bienvenue */
+.vchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.vchip {
+  height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border);
+  background: transparent; color: var(--text-muted); font: 11.5px "Cascadia Mono", Consolas, monospace;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.vchip:hover { border-color: var(--accent); color: var(--text); background: var(--accent-weak); }
+.gprev { font-size: 12.5px; color: var(--text-muted); padding: 6px 10px; border-radius: calc(var(--radius) - 1px); background: color-mix(in srgb, var(--bg) 55%, transparent); border: 1px dashed var(--border); }
+.gprev b { color: var(--text); font-weight: 500; }
+
+/* Éditeur de raccourcis style YouTube Studio */
+.sd-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 12px; }
+.sd-row {
+  display: flex; align-items: center; gap: 10px;
+  transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.sd-row.dragging { opacity: .45; }
+.sd-row.drop-before { box-shadow: 0 -2px 0 0 var(--accent); }
+.sd-grip {
+  width: 24px; height: 48px; display: grid; place-items: center; flex: none;
+  color: var(--text-muted); cursor: grab; border-radius: 6px;
+}
+.sd-grip:hover { background: var(--hover); color: var(--text); }
+.sd-grip:active { cursor: grabbing; }
+.sd-grip .icon { width: 18px; height: 18px; }
+.sd-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(140px, 0.72fr) 1fr; gap: 10px; }
+.sd-box {
+  display: flex; flex-direction: column; gap: 1px; padding: 6px 12px 7px;
+  border-radius: 10px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 70%, var(--surface));
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.sd-box:focus-within { border-color: color-mix(in srgb, var(--accent) 80%, var(--border)); }
+.sd-lbl { font-size: 11px; color: var(--text-muted); line-height: 1.25; user-select: none; }
+.sd-box input {
+  border: 0 !important; background: transparent !important; height: 22px !important; padding: 0 !important;
+  font-size: 13.5px; width: 100%; border-radius: 0 !important;
+}
+.sd-del {
+  width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent;
+  color: var(--text-muted); display: grid; place-items: center; flex: none;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.sd-del:hover { background: var(--hover); color: #e5534b; }
+.sd-del .icon { width: 16px; height: 16px; }
+.sd-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; max-width: 340px; height: 38px; padding: 0 20px;
+  border-radius: 999px; border: 1px solid var(--border);
+  background: var(--hover); color: var(--text); font-size: 13.5px; font-weight: 500;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.sd-add:hover { background: color-mix(in srgb, var(--text) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.sd-add .icon { width: 16px; height: 16px; }
+
+/* Bannière doc CSS */
+.doc-banner {
+  display: flex; align-items: center; gap: 12px; padding: 11px 14px; margin-bottom: 14px;
+  border-radius: var(--radius); border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+}
+.doc-banner .info { flex: 1; min-width: 0; }
+.doc-banner strong { display: block; font-size: 13px; }
+.doc-banner small { color: var(--text-muted); font-size: 12px; }
+@media (max-width: 600px) { .sd-fields { grid-template-columns: 1fr; } }
 /* Page étroite (panneau scindé) : le menu passe en haut, sur une ligne défilante. */
 @media (max-width: 760px) {
   .wrap { flex-direction: column; }
@@ -249,7 +316,7 @@ window.ferrumSettings = {
     if (d.i18n) { setI18n(d.i18n); applyNavI18n(); }
     const eff = d.config.settings_same_background
       ? { background: d.config.newtab.background, dim: d.config.newtab.dim, blur: d.config.newtab.blur }
-      : { background: d.config.settings_background, dim: d.config.settings_dim, blur: 0 };
+      : { background: d.config.settings_background, dim: d.config.settings_dim, blur: d.config.settings_blur || 0 };
     ferrumHello({ theme: d.theme, effective_settings_bg: eff });
     const verEl = $('#ver');
     verEl.textContent = `Ferrum ${d.version}\nChromium ${d.chromium}`;
@@ -306,6 +373,50 @@ const image = (path, label, target, h = '') => `<div class="f"><label>${label}${
   <button class="btn" data-clear="${path}" title="${esc(t('settings.bg_clear'))}">${icon('x')}</button></div></div>`;
 function fmtVal(v, unit) { return unit === '%' ? Math.round(v * 100) + '%' : v + unit; }
 function toHex(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : '#000000'; }
+function previewGreeting(tpl) {
+  if (!tpl) return '';
+  const now = new Date();
+  const n = (cfg && cfg.newtab) || {};
+  const loc = fmtLocale();
+  const use24 = n.clock_24h !== false;
+  const showSec = !!n.clock_seconds;
+  const fmtClk = (off) => {
+    if (off == null) return now.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', ...(showSec ? { second: '2-digit' } : {}), hour12: !use24 });
+    const sh = new Date(now.getTime() + off * 60000);
+    let h = sh.getUTCHours();
+    const m = String(sh.getUTCMinutes()).padStart(2, '0');
+    const s = String(sh.getUTCSeconds()).padStart(2, '0');
+    if (use24) return `${String(h).padStart(2, '0')}:${m}${showSec ? ':' + s : ''}`;
+    const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${m}${showSec ? ':' + s : ''} ${ap}`;
+  };
+  const h = now.getHours();
+  const g = h >= 5 && h < 12 ? t('newtab.greet_morning') : h >= 12 && h < 18 ? t('newtab.greet_afternoon') : h >= 18 && h < 22 ? t('newtab.greet_evening') : t('newtab.greet_night');
+  const prof = ((D && D.profiles) || []).find((p) => p.id === (D && D.profile_id));
+  const dt = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const dayN = dt.getUTCDay() || 7; dt.setUTCDate(dt.getUTCDate() + 4 - dayN);
+  const week = Math.ceil((((dt - new Date(Date.UTC(dt.getUTCFullYear(), 0, 1))) / 86400000) + 1) / 7);
+  const prog = Math.floor(((now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds()) / 86400) * 100);
+  return tpl.replace(/\{([^{}]+)\}/g, (_, raw) => {
+    const k = raw.trim().toLowerCase();
+    if (k === 'user') return (prof && prof.name) || 'Personnel';
+    if (k === 'greeting') return g;
+    if (k === 'time' || k === 'utc') return fmtClk(null);
+    if (k === 'time(utc)') return fmtClk(0);
+    let m = k.match(/^time\(\s*utc\s*([+-])\s*(\d{1,2})(?::(\d{2}))?\s*\)$/) || k.match(/^utc\s*([+-])\s*(\d{1,2})(?::(\d{2}))?$/);
+    if (m) { const off = Number(m[2]) * 60 + Number(m[3] || 0); return fmtClk(m[1] === '-' ? -off : off); }
+    if (k === 'date') return now.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (k === 'day') return now.toLocaleDateString(loc, { weekday: 'long' });
+    if (k === 'month') return now.toLocaleDateString(loc, { month: 'long' });
+    if (k === 'year') return String(now.getFullYear());
+    if (k === 'week') return String(week);
+    if (k === 'day_progress') return `${prog}%`;
+    if (k === 'blocked') return Number((D && D.adblock_total) || 0).toLocaleString(loc);
+    if (k === 'tabs') return '1';
+    if (k === 'version') return (D && D.version) || '';
+    return `{${raw}}`;
+  });
+}
 
 const SEARCH = [
   ['DuckDuckGo', 'https://duckduckgo.com/?q=%s'], ['Google', 'https://www.google.com/search?q=%s'],
@@ -372,7 +483,7 @@ const S = {
     ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
     ${sw('settings_same_background', esc(t('settings.bg_same_settings')), esc(t('settings.bg_same_settings_desc')))}
     ${sw('link_sidebar_background', esc(t('settings.bg_link_sidebar')), esc(t('settings.bg_link_sidebar_desc')))}
-    ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc')))}
+    ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc'))) + range('settings_blur', esc(t('settings.bg_blur')), 0, 30, 1, 'px', esc(t('settings.bg_blur_desc')))}
     ${cfg.link_sidebar_background ? '' : image('theme.bg_image', esc(t('settings.bg_ui')), 'ui', esc(t('settings.bg_ui_desc')))}
     <h2>${esc(t('settings.shapes'))}</h2>
     ${range('theme.radius', esc(t('settings.radius')), 0, 16, 1, 'px', esc(t('settings.radius_desc')))}
@@ -488,21 +599,76 @@ const S = {
     ${range('theme.toolbar_height', esc(t('settings.tb_height')), 28, 48, 1, 'px', esc(t('settings.tb_height_desc')))}
     ${select('devtools_dock', esc(t('settings.dt_dock')), [['bottom', t('settings.dt_bottom')], ['right', t('settings.dt_right')]], esc(t('settings.dt_dock_desc')))}`;
   },
-  home: () => `
+  home: () => {
+    const vars = ['{greeting}', '{user}', '{utc}', '{time(utc+3)}', '{time(utc-5)}', '{date}', '{day}', '{week}', '{day_progress}', '{blocked}', '{tabs}', '{version}'];
+    const sd = cfg.speed_dial || [];
+    const showCustom = !!cfg.newtab.show_custom_widget;
+    const cMode = cfg.newtab.custom_widget_mode === 'html' ? 'html' : 'notes';
+    return `
     <h1>${esc(t('settings.home_title'))}</h1>
     <h2>${esc(t('settings.home_bg_sec'))}</h2>
+    <p class="fdesc">${esc(t('settings.bg_animated_hint'))}</p>
     ${image('newtab.background', esc(t('settings.home_bg')), 'newtab', esc(t('settings.home_bg_desc')))}
     ${range('newtab.dim', esc(t('settings.home_dim')), 0, 0.9, 0.05, '%', esc(t('settings.home_dim_desc')))}
     ${range('newtab.blur', esc(t('settings.home_blur')), 0, 30, 1, 'px', esc(t('settings.home_blur_desc')))}
-    <h2>${esc(t('settings.home_content'))}</h2>
+    ${sw('settings_same_background', esc(t('settings.bg_same_settings')), esc(t('settings.bg_same_settings_desc')))}
+    ${cfg.settings_same_background ? '' : image('settings_background', esc(t('settings.bg_settings')), 'settings', esc(t('settings.bg_settings_desc'))) + range('settings_dim', esc(t('settings.bg_dim')), 0, 0.9, 0.05, '%', esc(t('settings.bg_dim_desc'))) + range('settings_blur', esc(t('settings.bg_blur')), 0, 30, 1, 'px', esc(t('settings.bg_blur_desc')))}
+
+    <h2>${esc(t('settings.home_clock_sec'))}</h2>
     ${sw('newtab.show_clock', esc(t('settings.home_clock')), esc(t('settings.home_clock_desc')))}
-    ${text('newtab.greeting', esc(t('settings.home_greet')), esc(t('settings.home_greet_desc')), t('settings.home_greet_ph'))}
+    ${sw('newtab.clock_24h', esc(t('settings.home_clock_24h')), esc(t('settings.home_clock_24h_desc')))}
+    ${sw('newtab.clock_seconds', esc(t('settings.home_clock_seconds')), esc(t('settings.home_clock_seconds_desc')))}
+    ${range('newtab.clock_size', esc(t('settings.home_clock_size')), 36, 112, 2, 'px', esc(t('settings.home_clock_size_desc')))}
+    ${sw('newtab.show_date', esc(t('settings.home_date')), esc(t('settings.home_date_desc')))}
+    <div class="f col">
+      <label>${esc(t('settings.home_greet'))}<small>${esc(t('settings.home_greet_desc'))}</small></label>
+      <input type="text" data-bind="newtab.greeting" id="greet-inp" value="${esc(get('newtab.greeting'))}" placeholder="${esc(t('settings.home_greet_ph'))}" style="width:100%">
+      <div class="fdesc" style="margin:2px 0 0">${esc(t('settings.home_greet_vars'))}</div>
+      <div class="vchips">${vars.map((v) => `<button type="button" class="vchip" data-vchip="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+      ${get('newtab.greeting') ? `<div class="gprev">${esc(t('settings.home_greet_preview'))} <b id="greet-preview">${esc(previewGreeting(get('newtab.greeting')))}</b></div>` : `<div class="gprev" id="greet-prev-wrap" style="display:none">${esc(t('settings.home_greet_preview'))} <b id="greet-preview"></b></div>`}
+    </div>
+
+    <h2>${esc(t('settings.home_widgets_sec'))}</h2>
     ${sw('newtab.show_search', esc(t('settings.home_search')), esc(t('settings.home_search_desc')))}
     ${sw('newtab.show_dial', esc(t('settings.home_dial')), esc(t('settings.home_dial_desc')))}
+    ${sw('newtab.show_calendar', esc(t('settings.home_calendar')), esc(t('settings.home_calendar_desc')))}
+    ${sw('newtab.show_media', esc(t('settings.home_media')), esc(t('settings.home_media_desc')))}
+    ${sw('newtab.show_stats', esc(t('settings.home_stats')), esc(t('settings.home_stats_desc')))}
+    ${sw('newtab.show_custom_widget', esc(t('settings.home_custom')), esc(t('settings.home_custom_desc')))}
+    ${showCustom ? `
+      ${select('newtab.custom_widget_mode', esc(t('settings.home_custom_mode')), [['notes', t('settings.home_custom_mode_notes')], ['html', t('settings.home_custom_mode_html')]])}
+      ${text('newtab.custom_widget_title', esc(t('settings.home_custom_title')), esc(t('settings.home_custom_title_desc')))}
+      ${cMode === 'html'
+        ? `<div class="f col"><label>${esc(t('settings.home_custom_html'))}<small>${esc(t('settings.home_custom_html_desc'))}</small></label><textarea rows="7" data-bind="newtab.custom_widget_html" spellcheck="false" placeholder="<div>Hello {{...}}</div>">${esc(get('newtab.custom_widget_html'))}</textarea></div>`
+        : `<div class="f col"><label>${esc(t('settings.home_custom_notes'))}<small>${esc(t('settings.home_custom_notes_desc'))}</small></label><textarea rows="5" data-bind="newtab.custom_widget_notes">${esc(get('newtab.custom_widget_notes'))}</textarea></div>`}
+    ` : ''}
     ${select('newtab.align', esc(t('settings.home_align')), [['center', t('settings.align_center')], ['top', t('settings.align_top')]], esc(t('settings.home_align_desc')))}
-    <div class="f col"><label>${esc(t('settings.home_dial_list'))}<small>${esc(t('settings.home_dial_list_desc'))}</small></label>
-    <textarea rows="6" id="dial">${esc(cfg.speed_dial.map((d) => `${d.title} | ${d.url}`).join('\n'))}</textarea></div>
-    ${text('new_tab_url', esc(t('settings.home_url')), esc(t('settings.home_url_desc')))}`,
+
+    <h2>${esc(t('settings.sd_sec'))}</h2>
+    <p class="fdesc">${esc(t('settings.sd_desc'))}</p>
+    <div id="sd-list" class="sd-list">
+      ${sd.map((item, i) => `
+        <div class="sd-row" data-sd-i="${i}">
+          <span class="sd-grip" data-sd-grip="${i}" title="${esc(t('settings.sd_drag_tip'))}">${icon('grip')}</span>
+          <div class="sd-fields">
+            <label class="sd-box">
+              <span class="sd-lbl">${esc(t('settings.sd_title_lbl'))}</span>
+              <input type="text" data-sd-title="${i}" value="${esc(item.title)}" placeholder="${esc(t('settings.sd_title_ph'))}">
+            </label>
+            <label class="sd-box">
+              <span class="sd-lbl">${esc(t('settings.sd_url_lbl'))}</span>
+              <input type="url" data-sd-url="${i}" value="${esc(item.url)}" placeholder="${esc(t('settings.sd_url_ph'))}">
+            </label>
+          </div>
+          <button type="button" class="sd-del" data-sd-del="${i}" title="${esc(t('common.delete'))}">${icon('trash')}</button>
+        </div>`).join('')}
+    </div>
+    <div style="margin-bottom:18px">
+      <button type="button" class="sd-add" data-do="sd_add">${icon('plus')}<span>${esc(t('settings.sd_add'))}</span></button>
+    </div>
+
+    ${text('new_tab_url', esc(t('settings.home_url')), esc(t('settings.home_url_desc')))}`;
+  },
   behavior: () => `
     <h1>${esc(t('settings.beh_title'))}</h1>
     <h2>${esc(t('settings.beh_search'))}</h2>
@@ -644,6 +810,10 @@ const S = {
       </div>`).join('') : `<div class="empty">${esc(t('settings.ext_none'))}</div>`}`,
   css: () => `
     <h1>${esc(t('settings.css_title'))}</h1>
+    <div class="doc-banner">
+      <div class="info"><strong>${esc(t('settings.css_doc_title'))}</strong><small>${esc(t('settings.css_doc_desc'))}</small></div>
+      <button type="button" class="btn" data-doc-url="https://github.com/lirysm/ferrum/blob/main/CUSTOM-CSS.md">${icon('external')}<span>${esc(t('settings.css_doc_btn'))}</span></button>
+    </div>
     <div class="f col"><label>${esc(t('settings.css_chrome'))}<small>#sidebar, .tab, .tab.active, .folder, .fhead, .frame, .toolbar, .url, .ess, #footer · --accent, --bg, --surface, --radius…</small></label>
       <textarea rows="12" id="uchrome" spellcheck="false" placeholder=".tab.active { font-weight: 600; }">${esc(D.user_chrome)}</textarea></div>
     <div class="f col"><label>${esc(t('settings.css_content'))}</label>
@@ -693,18 +863,30 @@ $('#main').addEventListener('input', (e) => {
     if (val) val.textContent = fmtVal(v, el.dataset.unit || 'px');
     document.querySelectorAll(`[data-bind="${path}"]`).forEach((o) => { if (o !== el) o.value = o.type === 'color' ? toHex(v) : v; });
     if (/^theme\.(accent|bg|surface|surface_hover|text|text_muted|border|mode)$/.test(path)) cfg.theme.name = 'Personnalisé';
-    if (path === 'settings_same_background' || path === 'link_sidebar_background') render();
+    if (path === 'settings_same_background' || path === 'link_sidebar_background' || path === 'newtab.show_custom_widget' || path === 'newtab.custom_widget_mode') render();
+    if (path === 'newtab.greeting') {
+      const gp = $('#greet-preview');
+      const gw = $('#greet-prev-wrap');
+      if (gw) gw.style.display = v ? '' : 'none';
+      if (gp) gp.textContent = previewGreeting(v);
+    }
     const lp = $('#live-preview');
     if (lp) lp.innerHTML = miniWin(cfg.theme);
+    return;
+  }
+  if (el.dataset.sdTitle != null) {
+    const i = Number(el.dataset.sdTitle);
+    if (cfg.speed_dial[i]) { cfg.speed_dial[i].title = el.value; queueSave(); }
+    return;
+  }
+  if (el.dataset.sdUrl != null) {
+    const i = Number(el.dataset.sdUrl);
+    if (cfg.speed_dial[i]) { cfg.speed_dial[i].url = el.value; queueSave(); }
     return;
   }
   if (el.id === 'lists') { cfg.adblock.lists = el.value.split('\n').map((s) => s.trim()).filter(Boolean); queueSave(); }
   if (el.id === 'rules') { cfg.adblock.custom_rules = el.value; queueSave(); }
   if (el.id === 'allow') { cfg.adblock.allowlist = el.value.split('\n').map((s) => s.trim()).filter(Boolean); queueSave(); }
-  if (el.id === 'dial') {
-    cfg.speed_dial = el.value.split('\n').map((l) => l.split('|').map((s) => s.trim())).filter((p) => p.length >= 2 && p[1]).map(([title, url]) => ({ title, url }));
-    queueSave();
-  }
 });
 $('#main').addEventListener('change', (e) => {
   if (e.target.id === 'engine' && e.target.value) {
@@ -716,10 +898,38 @@ $('#main').addEventListener('change', (e) => {
   if (t) send('ext_toggle', { id: t, enabled: e.target.checked });
 });
 $('#main').addEventListener('click', (e) => {
-  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel],[data-setval],[data-density]');
+  const el = e.target.closest('[data-preset],[data-do],[data-addkey],[data-delkey],[data-addlist],[data-delex],[data-extrm],[data-extopt],[data-upload],[data-clear],[data-pcolor],[data-picon],[data-psave],[data-pswitch],[data-popen],[data-pdel],[data-setval],[data-density],[data-vchip],[data-sd-del],[data-doc-url]');
   if (!el) return;
   const d = el.dataset;
-  if (d.setval) {
+  if (d.docUrl) {
+    send('open_url', { url: d.docUrl });
+  } else if (d.vchip) {
+    const inp = $('#greet-inp');
+    if (inp) {
+      const start = inp.selectionStart ?? inp.value.length;
+      const end = inp.selectionEnd ?? inp.value.length;
+      const next = inp.value.slice(0, start) + d.vchip + inp.value.slice(end);
+      inp.value = next;
+      cfg.newtab.greeting = next;
+      inp.focus();
+      const pos = start + d.vchip.length;
+      inp.setSelectionRange(pos, pos);
+      const gw = $('#greet-prev-wrap'); if (gw) gw.style.display = next ? '' : 'none';
+      const gp = $('#greet-preview'); if (gp) gp.textContent = previewGreeting(next);
+      queueSave();
+    }
+  } else if (d.do === 'sd_add') {
+    cfg.speed_dial.push({ title: '', url: '' });
+    const idx = cfg.speed_dial.length - 1;
+    queueSave();
+    render();
+    const inp = $(`[data-sd-title="${idx}"]`);
+    if (inp) inp.focus();
+  } else if (d.sdDel != null) {
+    cfg.speed_dial.splice(Number(d.sdDel), 1);
+    queueSave();
+    render();
+  } else if (d.setval) {
     let v = d.val;
     if (v === 'true') v = true;
     else if (v === 'false') v = false;
@@ -777,6 +987,51 @@ $('#main').addEventListener('click', (e) => {
   } else if (d.extopt) {
     send('ext_options', { id: d.extopt });
   }
+});
+
+// Glisser-déposer pour réorganiser les raccourcis rapides (poignée =).
+let sdDragIdx = null;
+$('#main').addEventListener('pointerdown', (e) => {
+  const grip = e.target.closest('[data-sd-grip]');
+  if (!grip) return;
+  const row = grip.closest('.sd-row');
+  if (row) row.draggable = true;
+});
+$('#main').addEventListener('dragstart', (e) => {
+  const row = e.target.closest('.sd-row');
+  if (!row || !row.draggable) return;
+  sdDragIdx = Number(row.dataset.sdI);
+  row.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', String(sdDragIdx));
+});
+$('#main').addEventListener('dragover', (e) => {
+  if (sdDragIdx == null) return;
+  const row = e.target.closest('.sd-row');
+  if (!row) return;
+  e.preventDefault();
+  document.querySelectorAll('.sd-row.drop-before').forEach((r) => r.classList.remove('drop-before'));
+  row.classList.add('drop-before');
+});
+$('#main').addEventListener('drop', (e) => {
+  if (sdDragIdx == null) return;
+  const row = e.target.closest('.sd-row');
+  if (!row) return;
+  e.preventDefault();
+  const target = Number(row.dataset.sdI);
+  const from = sdDragIdx;
+  sdDragIdx = null;
+  document.querySelectorAll('.sd-row').forEach((r) => { r.classList.remove('dragging', 'drop-before'); r.draggable = false; });
+  if (from !== target && from >= 0 && target >= 0 && from < cfg.speed_dial.length) {
+    const [moved] = cfg.speed_dial.splice(from, 1);
+    cfg.speed_dial.splice(target, 0, moved);
+    queueSave();
+    render();
+  }
+});
+$('#main').addEventListener('dragend', () => {
+  sdDragIdx = null;
+  document.querySelectorAll('.sd-row').forEach((r) => { r.classList.remove('dragging', 'drop-before'); r.draggable = false; });
 });
 
 // Image de fond choisie sur le disque : envoyée à Ferrum, qui la copie dans le profil.

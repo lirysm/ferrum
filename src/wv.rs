@@ -612,6 +612,14 @@ pub fn set_muted(wv: &WebView, muted: bool) {
     }
 }
 
+/// Demande à Windows de libérer les pages mémoire privées inutilisées de `ferrum.exe`.
+pub fn trim_working_set() {
+    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
 /// Onglet caché : on demande à Chromium de réduire sa mémoire puis de suspendre le rendu.
 pub fn set_low_memory(wv: &WebView, low: bool) {
     let core = wv.webview();

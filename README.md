@@ -45,13 +45,19 @@ Installeur : installer [Inno Setup 6](https://jrsoftware.org/isinfo.php), puis
 Le profil est stocké dans `%LOCALAPPDATA%\Ferrum` (modifiable avec la variable `FERRUM_PROFILE`).
 `FERRUM_LOG=1` écrit un journal de debug dans `ferrum.log` du profil.
 
+## Documentation
+
+- [`CHANGELOG.md`](CHANGELOG.md) — historique des modifications pour chaque mise à jour (hors v1.0.0) ;
+- [`CUSTOM-CSS.md`](CUSTOM-CSS.md) — guide complet pour personnaliser `userChrome.css` et `userContent.css` (variables, sélecteurs, exemples) ;
+- [`CONTRIBUTING-TRANSLATIONS.md`](CONTRIBUTING-TRANSLATIONS.md) — ajouter ou améliorer une traduction (FR/EN et langues communautaires).
+
 ## Fonctionnalités
 
 | Demande | Implémentation |
 |---|---|
-| Extensions Chrome | Moteur Chromium de WebView2 avec `AreBrowserExtensionsEnabled`. Installation **directe depuis le Chrome Web Store** (bouton « Ajouter à Ferrum » sur une fiche, ou URL / ID dans Paramètres → Extensions), ou depuis un dossier décompressé. Icônes et popups des extensions dans la barre latérale. |
-| Adblocker | `adblock-rust` (le moteur de Brave) : EasyList, EasyPrivacy, listes uBlock Origin, Liste FR, Peter Lowe. Filtrage réseau de chaque requête **y compris les iframes**, redirections neutres (`noop.js`…), **scriptlets uBO** (`##+js`, via la bibliothèque AdGuard) et règles cosmétiques injectés au tout début du document. Panneau dédié (clic sur le bouclier) avec interrupteurs « actif sur ce site » / « bloqueur activé ». |
-| Très personnalisable | 7 thèmes, chaque couleur / arrondi / espacement / bordure / police modifiable en direct, barre à gauche ou à droite, fondue ou en panneau séparé, 3 styles d'onglet actif, mode compact, **images de fond** (interface, page d'accueil, paramètres) depuis un fichier local, une URL ou un dégradé, avec assombrissement et flou, page d'accueil configurable (horloge, message, recherche, accès rapides, position), `userChrome.css` et `userContent.css`. |
+| Extensions Chrome | Moteur Chromium de WebView2 avec `AreBrowserExtensionsEnabled`. Installation **directe depuis le Chrome Web Store** (bouton « Ajouter à Ferrum » sur une fiche, ou URL / ID dans Paramètres → Extensions), ou depuis un dossier décompressé. uBlock Origin Lite et Privacy Badger sont préinstallés et désactivables. |
+| Adblocker | `adblock-rust` (le moteur de Brave) : EasyList, EasyPrivacy, listes uBlock Origin, Liste FR, Peter Lowe. Filtrage réseau de chaque requête **y compris les iframes**, redirections neutres (`noop.js`…), **scriptlets uBO** (`##+js`, via la bibliothèque AdGuard) et règles cosmétiques injectés au tout début du document. Panneau dédié (clic sur le bouclier) avec détail des éléments bloqués et autorisation au cas par cas. |
+| Très personnalisable | 7 thèmes, chaque couleur / arrondi / espacement / bordure / police modifiable en direct, barre à gauche, à droite ou en haut, fondue ou en panneau séparé, 3 styles d'onglet actif, mode compact, **fonds statiques et animés** (PNG, JPG, GIF, MP4, WebM, dégradés) partagés ou raccordés, page d'accueil riche (horloge 12/24h, date, calendrier, lecteur média, tableau de bord, notes ou HTML sandboxé, variables de bienvenue `{user}` / `{time(utc+3)}`…), éditeur de raccourcis rapides par glisser-déposer, `userChrome.css` et `userContent.css` (voir [`CUSTOM-CSS.md`](CUSTOM-CSS.md)). |
 | Barre latérale réductible | Complète → icônes seules → masquée (`Ctrl+B`, ou en glissant son bord). Masquée, elle réapparaît au survol du bord de la fenêtre. |
 | Barre de titre intégrée | Plus de barre Windows : les boutons réduire / agrandir / fermer sont dans la barre du panneau en haut à droite (ou dans la bande de titre en mode compact). Déplacement par les zones vides, double-clic pour agrandir, redimensionnement par les bords, coins arrondis Windows 11. |
 | Dossiers d'onglets | Dossiers imbriqués, couleur, icône emoji, repli, glisser-déposer des onglets et dossiers, « ouvrir le dossier en split ». Onglets épinglés (« essentiels ») en grille. |
@@ -86,12 +92,13 @@ Ce qui est économisé par rapport à un navigateur Chromium classique :
 * **Seuls les onglets affichés vivent** : un onglet caché passe en `MemoryUsageTargetLevel::Low` puis
   est suspendu (`TrySuspend`) après 5 s, et il est **déchargé** après 30 min (réglable). Les onglets
   restaurés au démarrage ne sont chargés qu'au premier affichage.
-* **Un seul environnement WebView2** partagé : un seul processus navigateur/GPU pour toutes les vues.
+* **Un seul environnement WebView2 partagé et allégé** : un seul processus navigateur/GPU pour toutes les vues, `--process-per-site` pour regrouper les pages internes `ferrum://` dans un seul renderer, et désactivation des services Edge inutilisés.
+* **WebViews auxiliaires créées à la volée** : la palette (`Ctrl+L`), l'overlay de barre masquée et la page d'accueil cachée sont suspendus puis déchargés lorsqu'ils ne servent plus, et le working set de `ferrum.exe` est purgé périodiquement.
 * Le bloqueur supprime les pubs et traqueurs, ce qui réduit fortement le poids des pages.
 
-Mesure (build release, 2 pages en split Wikipédia + Hacker News, 3 onglets non chargés, uBlock Origin Lite installé) :
-10 processus, **411 Mo privés** au total, dont 14 Mo pour `ferrum.exe`. Les pages elles-mêmes sont rendues
-par Chromium : à page égale, une page coûte la même chose que dans Chrome — le gain vient de tout le reste.
+Mesures (*Task Manager Private Working Set*, profil réchauffé avec extensions préinstallées, page d'accueil) :
+- Avant (`v0.2.1`) : **272,6 Mo** (11 processus).
+- Après (`v0.2.2`) : **155,3 Mo** à 15 s (8 processus), puis **107,5 Mo** stabilisé à 40 s (7 processus, dont **2,5 Mo** pour `ferrum.exe` — soit **-60,6 %**).
 
 ## Architecture
 

@@ -60,6 +60,14 @@ window.ICONS = {
   dock_right: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M14 4.5v15"/>',
   gpu: '<rect x="4" y="7" width="16" height="10" rx="1.5"/><path d="M8 17v2.5M12 17v2.5M16 17v2.5M8 7V4.5M12 7V4.5M16 7V4.5M9 12h6"/>',
   export: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19.5h14"/>',
+  grip: '<path d="M5 9.5h14M5 14.5h14"/>',
+  play: '<polygon fill="currentColor" stroke="none" points="7,5 19,12 7,19"/>',
+  pause: '<rect fill="currentColor" stroke="none" x="6.5" y="5.5" width="3.8" height="13" rx="1"/><rect fill="currentColor" stroke="none" x="13.7" y="5.5" width="3.8" height="13" rx="1"/>',
+  prev_track: '<path d="M6 6v12"/><polygon fill="currentColor" stroke="none" points="18,6 9,12 18,18"/>',
+  next_track: '<path d="M18 6v12"/><polygon fill="currentColor" stroke="none" points="6,6 15,12 6,18"/>',
+  calendar: '<rect x="4" y="5.5" width="16" height="14.5" rx="1.5"/><path d="M8 3.5v3M16 3.5v3M4 10h16"/>',
+  note: '<path d="M6 4.5h12A1.5 1.5 0 0 1 19.5 6v9l-4.5 4.5H6A1.5 1.5 0 0 1 4.5 18V6A1.5 1.5 0 0 1 6 4.5z"/><path d="M14.5 19.5V15h4.5M8 9.5h8M8 13h5"/>',
+  external: '<path d="M14 5h5v5M19 5l-9 9M10 6H6.5A1.5 1.5 0 0 0 5 7.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14"/>',
 };
 window.FOLDER_ICONS = ['folder', 'work', 'home', 'code', 'music', 'book', 'cart', 'star', 'globe', 'game', 'film', 'heart', 'chat'];
 window.PROFILE_ICONS = ['user', 'home', 'work', 'code', 'star', 'globe', 'game', 'heart', 'book', 'music', 'film', 'chat'];

@@ -1,0 +1,84 @@
+# Changelog — Ferrum
+
+Toutes les modifications notables de chaque mise à jour sont recensées dans ce fichier (hors version `1.0.0`).
+Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
+
+---
+
+## [0.2.2] — 2026-12-21
+
+### Ajouté
+- **Documentation CSS personnalisée (`CUSTOM-CSS.md`)** : guide complet à la racine du dépôt (variables CSS, sélecteurs `shell.html` et `palette.html`, exemples prêts à copier-coller, dépannage), accessible également depuis **Paramètres → CSS personnalisé**.
+- **Changelog (`CHANGELOG.md`)** : historique structuré des changements de chaque release, inclus dans l'installeur Windows et l'archive portable.
+- **Page d'accueil ultra-personnalisable** :
+  - Option de fond d'écran indépendant entre l'accueil et les paramètres directement dans **Paramètres → Page d'accueil**, avec réglage de flou (`settings_blur`) dédié.
+  - Horloge enrichie : format 12h / 24h, affichage des secondes, taille réglable (36 à 112 px), affichage de la date complète.
+  - **Mini-calendrier mensuel** navigable (mois précédent / suivant / Aujourd'hui).
+  - **Lecteur média intégré** contrôlant la lecture audio/vidéo des onglets actifs (`navigator.mediaSession` / `<video>` / `<audio>`) : lecture/pause, précédent/suivant, muet, accès rapide à l'onglet et sélecteur multi-onglets.
+  - **Tableau de bord compact** (profil actif, éléments bloqués, onglets ouverts).
+  - **Widget personnalisé** avec deux modes : *Notes rapides* (enregistrement automatique en direct) et *HTML personnalisé* (exécuté dans une iframe sandboxée avec les variables du thème Ferrum).
+- **Variables dynamiques pour le message de bienvenue** : `{greeting}`, `{user}`, `{utc}` / `{time}`, `{time(utc+3)}`, `{time(utc-5)}`, `{tz}`, `{date}`, `{day}`, `{month}`, `{year}`, `{week}`, `{day_progress}`, `{blocked}`, `{tabs}`, `{version}`, avec puces cliquables et aperçu en direct dans les paramètres.
+- **Nouvel éditeur de raccourcis rapides (style YouTube Studio)** : lignes avec poignée `=` pour réorganiser par glisser-déposer, champs encadrés *Titre* et *URL*, bouton de suppression, et large bouton pilule **+ Ajouter un raccourci**.
+
+### Modifié / Amélioré
+- **Contraste adaptatif par zone** (`5f36acc`) : échantillonnage par région réelle du fond (en tenant compte du recadrage `cover`) pour `#top`, `#essentials`, `#newtab`, `#tree`, `#footer`, `#strip` et les barres d'outils raccordées, voile dépoli automatique (`.media-scrim`) sur les fonds contrastés, et panneau latéral de paramètres en verre dépoli.
+- **Optimisation majeure de la mémoire (RAM)** :
+  - Drapeaux Chromium allégés (`--process-per-site`, désactivation des services/fonctionnalités Edge inutilisés, `--js-flags=--optimize-for-size`, cache disque borné).
+  - Création paresseuse de la palette flottante et de l'overlay latéral (au premier usage au lieu du démarrage).
+  - Suspension (`MemoryUsageTargetLevel::Low` + `TrySuspend`) puis déchargement automatique de `palette`, `home` et `sidebar_overlay` lorsqu'ils sont inutilisés.
+  - Libération des tampons temporaires après le chargement du cache `adblock-rust` et purge périodique du working set Windows (`SetProcessWorkingSetSize`).
+
+### Mesure RAM
+- Avant (`v0.2.1`, profil réchauffé, *Task Manager Private Working Set*) : **272,6 Mo** (11 processus : `ferrum.exe` 23,8 Mo, `msedgewebview2` main 75,0 Mo, GPU 23,4 Mo, 3 renderers internes 45,4 Mo, 2 extensions 92,7 Mo, services 12,4 Mo).
+- Après (`v0.2.2`, mêmes conditions, page d'accueil avec extensions préinstallées) : **155,3 Mo** à 15 s (8 processus), puis **107,5 Mo** stabilisé à 40 s (7 processus : `ferrum.exe` 2,5 Mo, `msedgewebview2` main 44,9 Mo, GPU 22,8 Mo, 1 seul renderer interne 26,4 Mo, services 10,9 Mo) — soit **-165,1 Mo (-60,6 %)**.
+
+---
+
+## [0.2.1] — 2026-12-21
+
+### Ajouté
+- **Fonds animés** : prise en charge des vidéos `.mp4`, `.webm`, `.ogg`, `.mov` et GIF animés en arrière-plan (accueil, paramètres, interface) avec streaming HTTP `206 Partial Content` (`Range`) et sélecteur natif Windows (`IFileOpenDialog`).
+- **Fond partagé & raccordé** : options pour partager le même fond entre l'accueil et les paramètres (`settings_same_background`) et raccorder visuellement une image ou vidéo continue entre la barre d'onglets et l'accueil/les paramètres (`link_sidebar_background`).
+- **Bouton Accueil** dans la barre d'outils de chaque panneau.
+- **Superposition de la barre masquée** : option `sidebar_hover_overlay` permettant à la barre de glisser au-dessus de la page au survol sans décaler le contenu, avec animation fluide.
+
+### Corrigé
+- **Mode icônes seules** : la croix de fermeture remplace désormais l'icône au survol de l'onglet actif (corrige le rognage du premier onglet).
+- **Coins arrondis inférieurs** : découpe native GDI (`SetWindowRgn`) appliquée aux WebViews enfants.
+- **Contraste adaptatif** : adaptation automatique des couleurs de texte/icônes de la barre d'onglets selon la luminance du fond.
+- **Animations** : transition fluide d'apparition/disparition de la barre masquée au survol.
+
+---
+
+## [0.2.0] — 2026-12-21
+
+### Ajouté
+- **Mises à jour automatiques (`src/updater.rs`)** : vérification sur GitHub Releases au démarrage (désactivable), bandeau de notification en haut de fenêtre, téléchargement et lancement automatique de l'installeur Windows, et section dédiée dans **Paramètres → Recherche et démarrage**.
+- **Logo officiel** : intégration du concept n°3 (*Goutte de fer*) dans l'exécutable (`.ico`), l'interface (`icon.svg`, `icon-16.svg`) et le dépôt.
+- **Lots 3 à 6** :
+  - **Favoris** (`Ctrl+D`, `Ctrl+Maj+O`) avec dossiers, barre dédiée et import depuis Chrome, Edge, Brave, Vivaldi, Firefox (`.jsonlz4`) et HTML.
+  - **Historique** (`Ctrl+H`) avec recherche, filtres par date et suppression individuelle ou par plage.
+  - **Navigation privée** (`Ctrl+Maj+N`) avec fenêtre distincte et nettoyage automatique à la fermeture.
+  - **Multi-profils** (nom, couleur, icône, isolation complète des données, extensions, favoris et historique).
+  - **DevTools intégrés** (`F12` / `Ctrl+Maj+I`) ancrés en bas ou à droite, redimensionnables.
+  - **Choix du GPU** (Automatique / Économie d'énergie / Haute performance) avec indicateur de redémarrage requis.
+  - **Extensions préinstallées** : uBlock Origin Lite (MV3) et Privacy Badger activées par défaut et désactivables.
+  - **Transparence du bloqueur** : détail des éléments bloqués par domaine, type, règle et extension, avec autorisation au cas par cas.
+  - **Animations cohérentes** (150–240 ms) respectant `prefers-reduced-motion`.
+  - **Internationalisation (i18n)** français / anglais avec détection système, repli anglais et préparation Crowdin/Weblate (`CONTRIBUTING-TRANSLATIONS.md`).
+- **Lots 1 et 2** :
+  - Corrections : double-clic barre de titre, redimensionnement en direct de la barre latérale sans refermer les dossiers, ancrage des popups d'extension, interception des `.crx` et du bouton *Ajouter à Chrome*, filtrage adblock sans casser les requêtes POST, fond carré en mode icônes.
+  - Barre d'onglets horizontale optionnelle (*En haut*), groupes automatiques pour la vue fractionnée, page d'accueil sans onglet, icônes du pied agrandies (32 px).
+
+---
+
+## [0.1.0] — 2026-12-20
+
+### Ajouté
+- Première version de **Ferrum**, navigateur léger en Rust (`tao`, `wry`, WebView2, `adblock-rust`).
+- Onglets verticaux, dossiers imbriqués (couleur, icône, glisser-déposer), onglets épinglés (« essentiels »).
+- Vue fractionnée jusqu'à 4 panneaux (colonnes, lignes, grille 2×2, principal + pile).
+- Bloqueur intégré `adblock-rust` (EasyList, EasyPrivacy, uBlock Origin, Liste FR, Peter Lowe, scriptlets et filtrage cosmétique).
+- Support des extensions Chrome Manifest V3 via WebView2.
+- 7 thèmes prédéfinis, raccourcis clavier configurables, `userChrome.css` et `userContent.css`.
+- Installeur Inno Setup et workflow GitHub Actions de publication.

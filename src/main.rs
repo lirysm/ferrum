@@ -83,6 +83,7 @@ pub enum UserEvent {
     UpdateChecked(bool, Result<Option<updater::ReleaseInfo>, String>),
     UpdateDownloaded(Result<PathBuf, String>),
     BgPicked(String, String),
+    MediaProbe(Id, Id, String),
     Tick,
 }
 
@@ -508,6 +509,8 @@ struct App {
     palette_loaded: bool,
     palette_payload: Option<Value>,
     palette_opened_at: Instant,
+    palette_closed_at: Option<Instant>,
+    palette_suspended: bool,
     /// Position imposée de l'overlay (menus, panneaux) ; None = barre d'adresse centrée
     overlay_rect: Option<R>,
     /// Bord supérieur du bouton auquel l'overlay est ancré (il s'ouvre au-dessus)
@@ -517,6 +520,8 @@ struct App {
     popup: Option<WebView>,
     /// Page d'accueil : n'est pas un onglet, affichée quand aucun onglet n'est ouvert
     home: Option<WebView>,
+    home_hidden_at: Option<Instant>,
+    home_suspended: bool,
     /// Panneau DevTools intégré
     debug_port: u16,
     startup_gpu: String,
@@ -549,12 +554,16 @@ struct App {
     sidebar_peek: bool,
     sidebar_overlay: Option<WebView>,
     sidebar_overlay_ready: bool,
+    overlay_hidden_at: Option<Instant>,
+    overlay_suspended: bool,
     peek_progress: f64,
     peek_last: Option<Instant>,
     sidebar_restore: String,
     toast: Option<(String, Instant)>,
     blocked_dirty: bool,
     last_push: Instant,
+    tick_count: u64,
+    media_cache: HashMap<Id, Value>,
     quit: bool,
     user_chrome: String,
     user_content: String,
@@ -575,8 +584,10 @@ fn parse_debug_port(extra_args: &str) -> Option<u16> {
 }
 
 fn browser_args(cfg: &Config, debug_port: u16) -> String {
-    let mut a = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
-    a.push_str(" --autoplay-policy=no-user-gesture-required");
+    let mut a = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msEdgeCollections,msEdgeSidebarV2,msEdgeShopping,msEdgeHistorySync,BackForwardCache,OptimizationGuideModelDownloading,OptimizationHintsFetching,MediaRouter,DialMediaRouteProvider,Translate,InterestFeedContentSuggestions,AutofillServerCommunication,CertificateTransparencyComponentUpdater,Prerender2",
+    );
+    a.push_str(" --process-per-site --disable-background-networking --disable-component-update --disable-sync --disable-domain-reliability --disable-breakpad --no-pings --js-flags=--optimize-for-size --disk-cache-size=16777216 --autoplay-policy=no-user-gesture-required");
     if cfg.smooth_scrolling {
         a.push_str(" --enable-smooth-scrolling");
     }
@@ -706,11 +717,15 @@ impl App {
             palette_loaded: false,
             palette_payload: None,
             palette_opened_at: Instant::now(),
+            palette_closed_at: None,
+            palette_suspended: false,
             overlay_rect: None,
             overlay_above: None,
             popup_anchor: (10.0, 10.0),
             popup: None,
             home: None,
+            home_hidden_at: None,
+            home_suspended: false,
             debug_port,
             startup_gpu,
             devtools_open: false,
@@ -741,12 +756,16 @@ impl App {
             sidebar_peek: false,
             sidebar_overlay: None,
             sidebar_overlay_ready: false,
+            overlay_hidden_at: None,
+            overlay_suspended: false,
             peek_progress: 0.0,
             peek_last: None,
             sidebar_restore: "full".into(),
             toast: None,
             blocked_dirty: false,
             last_push: Instant::now(),
+            tick_count: 0,
+            media_cache: HashMap::new(),
             quit: false,
             user_chrome,
             user_content,
@@ -763,13 +782,10 @@ impl App {
         app.apply_color_scheme();
         app.refresh_extensions();
         app.relayout();
-        app.ensure_palette();
-        if app.cfg.sidebar_mode == "hidden" && app.cfg.sidebar_hover_overlay && app.cfg.theme.sidebar_position != "top" {
-            app.ensure_sidebar_overlay();
-        }
         if !app.private && app.cfg.check_updates && std::env::var_os("FERRUM_NO_UPDATE_CHECK").is_none() {
             app.check_for_updates(false);
         }
+        wv::trim_working_set();
         Ok(app)
     }
 
@@ -1179,12 +1195,18 @@ impl App {
             self.ensure_home();
             let c = self.content_rect(lay.frames.first().copied().unwrap_or(lay.area));
             if let Some(h) = &self.home {
+                if self.home_suspended {
+                    wv::set_low_memory(h, false);
+                    self.home_suspended = false;
+                }
+                self.home_hidden_at = None;
                 let _ = h.set_bounds(Rect { position: LogicalPosition::new(c.x, c.y).into(), size: LogicalSize::new(c.w, c.h).into() });
                 wv::set_rounded_corners(h, r_px, round_top);
                 let _ = h.set_visible(true);
             }
         } else if let Some(h) = &self.home {
             let _ = h.set_visible(false);
+            self.home_hidden_at.get_or_insert_with(Instant::now);
         }
         // DevTools intégrés
         if let (Some(dt_r), Some(dt)) = (lay.devtools, &self.devtools_wv) {
@@ -1246,7 +1268,13 @@ impl App {
             && p > 0.001;
         if !active {
             let _ = ov.set_visible(false);
+            self.overlay_hidden_at.get_or_insert_with(Instant::now);
             return;
+        }
+        self.overlay_hidden_at = None;
+        if self.overlay_suspended {
+            wv::set_low_memory(ov, false);
+            self.overlay_suspended = false;
         }
         let (w, h) = self.logical_size();
         let sw = self.cfg.theme.sidebar_width.clamp(180.0, 520.0);
@@ -1450,6 +1478,7 @@ impl App {
         }
         self.session.close_tab(id);
         self.views.remove(&id);
+        self.media_cache.remove(&id);
         self.adblock.clear_tab(id);
         self.adblock.counts.borrow_mut().remove(&id);
         if self.devtools_target == Some(id) {
@@ -1516,6 +1545,7 @@ impl App {
             return;
         }
         if let Some(l) = self.views.remove(&id) {
+            self.media_cache.remove(&id);
             if let Some(t) = self.session.tab_mut(id) {
                 if !l.snap.url.is_empty() {
                     t.url = to_display_url(&l.snap.url);
@@ -1806,6 +1836,11 @@ impl App {
         self.peek_last = None;
         if mode == "hidden" && self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" {
             self.ensure_sidebar_overlay();
+        } else {
+            self.sidebar_overlay = None;
+            self.sidebar_overlay_ready = false;
+            self.overlay_suspended = false;
+            self.overlay_hidden_at = None;
         }
         self.config_dirty = true;
         self.relayout();
@@ -1935,7 +1970,12 @@ impl App {
     fn present_overlay(&mut self, payload: Value) {
         self.palette_open = true;
         self.palette_opened_at = Instant::now();
+        self.palette_closed_at = None;
         let p = self.palette.as_ref().unwrap();
+        if self.palette_suspended {
+            wv::set_low_memory(p, false);
+            self.palette_suspended = false;
+        }
         if self.palette_loaded {
             let _ = p.evaluate_script(&format!("window.palette && palette.open({payload})"));
         }
@@ -2085,6 +2125,7 @@ impl App {
             return;
         }
         self.palette_open = false;
+        self.palette_closed_at = Some(Instant::now());
         if let Some(p) = &self.palette {
             let _ = p.set_visible(false);
         }
@@ -2477,7 +2518,7 @@ impl App {
         if self.cfg.settings_same_background {
             (self.cfg.newtab.background.clone(), self.cfg.newtab.dim, self.cfg.newtab.blur)
         } else {
-            (self.cfg.settings_background.clone(), self.cfg.settings_dim, 0.0)
+            (self.cfg.settings_background.clone(), self.cfg.settings_dim, self.cfg.settings_blur)
         }
     }
 
@@ -2809,14 +2850,20 @@ impl App {
     fn hello_data_for(&self, rect: Option<R>) -> Value {
         let lay = self.layout();
         let (s_bg, s_dim, s_blur) = self.effective_settings_bg();
+        let pinfo = self.profiles.current(&self.profile_id);
         json!({
             "i18n": self.i18n.dict_json(),
             "theme": self.theme_vars(),
             "private": self.private,
+            "profile_name": pinfo.name,
+            "profile_color": pinfo.color,
+            "tabs_count": self.session.tabs.len(),
+            "version": env!("CARGO_PKG_VERSION"),
             "speed_dial": self.cfg.speed_dial,
             "newtab": self.cfg.newtab,
             "settings_background": self.cfg.settings_background,
             "settings_dim": self.cfg.settings_dim,
+            "settings_blur": self.cfg.settings_blur,
             "settings_same_background": self.cfg.settings_same_background,
             "link_sidebar_background": self.cfg.link_sidebar_background,
             "effective_settings_bg": { "background": s_bg, "dim": s_dim, "blur": s_blur },
@@ -2847,12 +2894,20 @@ impl App {
 
     fn apply_config(&mut self, new: Config) {
         let old = std::mem::replace(&mut self.cfg, new);
-        if old.sidebar_hover_overlay != self.cfg.sidebar_hover_overlay {
+        if old.sidebar_hover_overlay != self.cfg.sidebar_hover_overlay
+            || old.theme.sidebar_position != self.cfg.theme.sidebar_position
+            || old.sidebar_mode != self.cfg.sidebar_mode
+        {
             self.sidebar_peek = false;
             self.peek_progress = 0.0;
             self.peek_last = None;
             if self.cfg.sidebar_mode == "hidden" && self.cfg.sidebar_hover_overlay && self.cfg.theme.sidebar_position != "top" {
                 self.ensure_sidebar_overlay();
+            } else {
+                self.sidebar_overlay = None;
+                self.sidebar_overlay_ready = false;
+                self.overlay_suspended = false;
+                self.overlay_hidden_at = None;
             }
         }
         *self.keymap.borrow_mut() = Keymap::from_config(&self.cfg.keybindings);
@@ -2982,6 +3037,7 @@ impl App {
                 if b.is_some() {
                     *self.adblock.blocker.borrow_mut() = b;
                 }
+                wv::trim_working_set();
                 self.ui_dirty = true;
                 self.broadcast_settings();
             }
@@ -3172,6 +3228,36 @@ impl App {
                 }
                 self.apply_config(c);
             }
+            UserEvent::MediaProbe(req_id, tab_id, res) => {
+                match serde_json::from_str::<Value>(&res) {
+                    Ok(Value::Object(mut obj)) => {
+                        if let Some(live) = self.views.get(&tab_id) {
+                            let tab = self.session.tab(tab_id);
+                            let url = if !live.snap.url.is_empty() {
+                                live.snap.url.clone()
+                            } else {
+                                tab.map(|t| t.url.clone()).unwrap_or_default()
+                            };
+                            let tab_title = tab.map(|t| t.title.clone()).unwrap_or_else(|| live.snap.title.clone());
+                            let favicon = tab.map(|t| t.favicon.clone()).unwrap_or_else(|| live.snap.favicon.clone());
+                            obj.insert("tab_id".into(), json!(tab_id));
+                            obj.insert("tab_title".into(), json!(tab_title));
+                            obj.insert("url".into(), json!(to_display_url(&url)));
+                            obj.insert("domain".into(), json!(blocker::host_of(&url)));
+                            obj.insert("favicon".into(), json!(favicon));
+                            obj.insert("audible".into(), json!(live.snap.audible));
+                            obj.insert("muted".into(), json!(live.snap.muted));
+                            self.media_cache.insert(tab_id, Value::Object(obj));
+                        } else {
+                            self.media_cache.remove(&tab_id);
+                        }
+                    }
+                    _ => {
+                        self.media_cache.remove(&tab_id);
+                    }
+                }
+                self.send_media_state(req_id);
+            }
             UserEvent::Tick => self.tick(),
         }
     }
@@ -3213,6 +3299,57 @@ impl App {
                     live.suspended = true;
                 }
             }
+            if !self.palette_open {
+                if let Some(closed_at) = self.palette_closed_at {
+                    let elapsed = closed_at.elapsed();
+                    if elapsed > Duration::from_secs(60) {
+                        self.palette = None;
+                        self.palette_loaded = false;
+                        self.palette_suspended = false;
+                        self.palette_closed_at = None;
+                    } else if !self.palette_suspended && elapsed > Duration::from_secs(10) {
+                        if let Some(p) = &self.palette {
+                            wv::set_low_memory(p, true);
+                            self.palette_suspended = true;
+                        }
+                    }
+                }
+            }
+            if !self.session.panes.is_empty() {
+                if let Some(hidden_at) = self.home_hidden_at {
+                    let elapsed = hidden_at.elapsed();
+                    if elapsed > Duration::from_secs(45) {
+                        self.home = None;
+                        self.home_suspended = false;
+                        self.home_hidden_at = None;
+                    } else if !self.home_suspended && elapsed > Duration::from_secs(5) {
+                        if let Some(h) = &self.home {
+                            wv::set_low_memory(h, true);
+                            self.home_suspended = true;
+                        }
+                    }
+                }
+            }
+            if !self.sidebar_peek && self.peek_progress <= 0.001 {
+                if let Some(hidden_at) = self.overlay_hidden_at {
+                    let elapsed = hidden_at.elapsed();
+                    if elapsed > Duration::from_secs(60) {
+                        self.sidebar_overlay = None;
+                        self.sidebar_overlay_ready = false;
+                        self.overlay_suspended = false;
+                        self.overlay_hidden_at = None;
+                    } else if !self.overlay_suspended && elapsed > Duration::from_secs(10) {
+                        if let Some(ov) = &self.sidebar_overlay {
+                            wv::set_low_memory(ov, true);
+                            self.overlay_suspended = true;
+                        }
+                    }
+                }
+            }
+        }
+        self.tick_count = self.tick_count.wrapping_add(1);
+        if self.tick_count % 6 == 0 {
+            wv::trim_working_set();
         }
         let mins = self.cfg.sleep_after_minutes;
         if mins > 0 {
@@ -3487,7 +3624,10 @@ impl App {
                     self.set_sidebar_mode(&m);
                 }
             }
-            "win_min" => self.window.set_minimized(true),
+            "win_min" => {
+                self.window.set_minimized(true);
+                wv::trim_working_set();
+            }
             "win_max" => {
                 self.win_drag = None;
                 let m = self.window.is_maximized();
@@ -3886,6 +4026,18 @@ impl App {
         }
     }
 
+    fn send_media_state(&self, req_id: Id) {
+        let Some(target) = self.view_of(req_id) else { return };
+        let mut list: Vec<Value> = self.media_cache.values().cloned().collect();
+        list.sort_by_key(|v| {
+            let playing = !v["paused"].as_bool().unwrap_or(true);
+            let tid = v["tab_id"].as_u64().unwrap_or(0);
+            (!playing, tid)
+        });
+        let arr = Value::Array(list);
+        let _ = target.evaluate_script(&format!("window.ferrumMedia && ferrumMedia({arr})"));
+    }
+
     fn handle_page(&mut self, id: Id, uri: &str, v: &Value) {
         let cmd = v["cmd"].as_str().unwrap_or("");
         // Commandes autorisées pour n'importe quelle page : filtrage cosmétique.
@@ -3946,6 +4098,80 @@ impl App {
                     self.open_tab(&url, None, true);
                 } else {
                     self.navigate(id, &url);
+                }
+            }
+            "newtab_notes_set" => {
+                if let Some(text) = v["text"].as_str() {
+                    self.cfg.newtab.custom_widget_notes = text.to_string();
+                    self.config_dirty = true;
+                    if !self.private {
+                        self.cfg.save(&self.profile);
+                        self.config_dirty = false;
+                    }
+                }
+            }
+            "media_poll" => {
+                self.media_cache.retain(|tid, _| {
+                    self.views
+                        .get(tid)
+                        .is_some_and(|l| !l.suspended && (l.snap.url.starts_with("http://") || l.snap.url.starts_with("https://")))
+                });
+                let mut candidates: Vec<(bool, Id)> = self
+                    .views
+                    .iter()
+                    .filter(|(_, l)| !l.suspended && (l.snap.url.starts_with("http://") || l.snap.url.starts_with("https://")))
+                    .map(|(tid, l)| (!l.snap.audible, *tid))
+                    .collect();
+                candidates.sort();
+                candidates.truncate(4);
+                if candidates.is_empty() {
+                    self.media_cache.clear();
+                    self.send_media_state(id);
+                } else {
+                    let keep: std::collections::HashSet<Id> = candidates.iter().map(|(_, tid)| *tid).collect();
+                    self.media_cache.retain(|tid, _| keep.contains(tid));
+                    for (_, tid) in candidates {
+                        if let Some(live) = self.views.get(&tid) {
+                            let proxy = self.proxy.clone();
+                            let _ = live.wv.evaluate_script_with_callback(MEDIA_PROBE_JS, move |res| {
+                                let _ = proxy.send_event(UserEvent::MediaProbe(id, tid, res));
+                            });
+                        }
+                    }
+                }
+            }
+            "media_cmd" => {
+                let Some(tid) = Self::id_of(v, "tab_id") else { return };
+                match v["action"].as_str().unwrap_or("") {
+                    "focus" => self.select_tab(tid),
+                    "mute" => {
+                        if let Some(live) = self.views.get_mut(&tid) {
+                            let m = !live.snap.muted;
+                            wv::set_muted(&live.wv, m);
+                            live.snap.muted = m;
+                            if let Some(Value::Object(obj)) = self.media_cache.get_mut(&tid) {
+                                obj.insert("muted".into(), json!(m));
+                            }
+                            self.ui_dirty = true;
+                            self.send_media_state(id);
+                        }
+                    }
+                    "toggle" => {
+                        if let Some(live) = self.views.get(&tid) {
+                            let _ = live.wv.evaluate_script(MEDIA_TOGGLE_JS);
+                        }
+                    }
+                    "prev" => {
+                        if let Some(live) = self.views.get(&tid) {
+                            let _ = live.wv.evaluate_script(MEDIA_PREV_JS);
+                        }
+                    }
+                    "next" => {
+                        if let Some(live) = self.views.get(&tid) {
+                            let _ = live.wv.evaluate_script(MEDIA_NEXT_JS);
+                        }
+                    }
+                    _ => {}
                 }
             }
             "open_palette" => self.open_palette("current"),
@@ -4395,6 +4621,48 @@ scan(document);
 let t=null;new MutationObserver(()=>{if(t)return;t=setTimeout(()=>{t=null;scan(document);},800);})
  .observe(document.documentElement,{childList:true,subtree:true});
 })();"#;
+
+/// Sonde légère pour le widget lecteur média de la page d'accueil.
+const MEDIA_PROBE_JS: &str = r#"(()=>{
+const els=[...document.querySelectorAll('video,audio')];
+const active=els.find(e=>!e.paused&&!e.ended&&e.readyState>0)||els.find(e=>e.currentSrc||e.src||e.readyState>0);
+const ms=navigator.mediaSession&&navigator.mediaSession.metadata;
+if(!active&&!ms)return null;
+const art=ms&&ms.artwork&&ms.artwork.length?ms.artwork[ms.artwork.length-1].src:'';
+return {
+ title:(ms&&ms.title)||document.title||location.hostname,
+ artist:(ms&&ms.artist)||location.hostname.replace(/^www\./,''),
+ album:(ms&&ms.album)||'',
+ artwork:art||'',
+ paused:active?!!active.paused:(navigator.mediaSession?navigator.mediaSession.playbackState!=='playing':true),
+ duration:active&&isFinite(active.duration)?active.duration:0,
+ currentTime:active&&isFinite(active.currentTime)?active.currentTime:0
+};
+})()"#;
+
+const MEDIA_TOGGLE_JS: &str = r#"(()=>{
+const els=[...document.querySelectorAll('video,audio')];
+const playing=els.find(e=>!e.paused&&!e.ended);
+if(playing){playing.pause();return;}
+const btn=document.querySelector('.ytp-play-button,[data-testid="control-button-playpause"],button[aria-label*="Play" i],button[aria-label*="Lire" i],button[aria-label*="Pause" i]');
+const target=els.find(e=>e.currentSrc||e.src||e.readyState>0);
+if(target){target.play().catch(()=>{if(btn)btn.click();});return;}
+if(btn)btn.click();
+})()"#;
+
+const MEDIA_PREV_JS: &str = r#"(()=>{
+const btn=document.querySelector('.ytp-prev-button,[data-testid="control-button-skip-back"],button[aria-label*="Previous" i],button[aria-label*="Précédent" i]');
+if(btn){btn.click();return;}
+const el=[...document.querySelectorAll('video,audio')].find(e=>e.readyState>0);
+if(el)el.currentTime=Math.max(0,(el.currentTime||0)-10);
+})()"#;
+
+const MEDIA_NEXT_JS: &str = r#"(()=>{
+const btn=document.querySelector('.ytp-next-button,[data-testid="control-button-skip-forward"],button[aria-label*="Next" i],button[aria-label*="Suivant" i]');
+if(btn){btn.click();return;}
+const el=[...document.querySelectorAll('video,audio')].find(e=>e.readyState>0);
+if(el&&isFinite(el.duration))el.currentTime=Math.min(el.duration,(el.currentTime||0)+10);
+})()"#;
 
 fn main() {
     if let Err(e) = run() {

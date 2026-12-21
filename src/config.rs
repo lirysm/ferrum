@@ -138,6 +138,19 @@ pub struct NewTabConfig {
     /// Flou de l'image (px)
     pub blur: f64,
     pub show_clock: bool,
+    pub clock_24h: bool,
+    pub clock_seconds: bool,
+    pub clock_size: f64,
+    pub show_date: bool,
+    pub show_calendar: bool,
+    pub show_media: bool,
+    pub show_stats: bool,
+    pub show_custom_widget: bool,
+    /// "notes" | "html"
+    pub custom_widget_mode: String,
+    pub custom_widget_title: String,
+    pub custom_widget_notes: String,
+    pub custom_widget_html: String,
     pub show_search: bool,
     pub show_dial: bool,
     pub greeting: String,
@@ -152,6 +165,18 @@ impl Default for NewTabConfig {
             dim: 0.35,
             blur: 0.0,
             show_clock: true,
+            clock_24h: true,
+            clock_seconds: false,
+            clock_size: 64.0,
+            show_date: true,
+            show_calendar: false,
+            show_media: false,
+            show_stats: false,
+            show_custom_widget: false,
+            custom_widget_mode: "notes".into(),
+            custom_widget_title: String::new(),
+            custom_widget_notes: String::new(),
+            custom_widget_html: String::new(),
             show_search: true,
             show_dial: true,
             greeting: String::new(),
@@ -187,6 +212,7 @@ pub struct Config {
     /// Image de fond de la page des paramètres (même format que `newtab.background`)
     pub settings_background: String,
     pub settings_dim: f64,
+    pub settings_blur: f64,
     /// Utiliser le même fond (et dim/blur) pour les paramètres et l'accueil
     pub settings_same_background: bool,
     /// Raccorder visuellement le fond entre la barre d'onglets et l'accueil/les paramètres
@@ -238,6 +264,7 @@ impl Default for Config {
             ],
             settings_background: String::new(),
             settings_dim: 0.5,
+            settings_blur: 0.0,
             settings_same_background: true,
             link_sidebar_background: false,
             sidebar_hover_overlay: true,
@@ -520,5 +547,27 @@ mod tests {
         let vars = adaptive_sidebar_vars(&t);
         assert_eq!(vars[0], ("--sb-text", t.text));
         assert_eq!(vars[1], ("--sb-text-muted", t.text_muted));
+    }
+
+    #[test]
+    fn newtab_config_backwards_compat() {
+        let legacy = r#"{"background":"https://example.com/bg.jpg","dim":0.4,"blur":4,"show_clock":true,"show_search":false,"show_dial":true,"greeting":"Salut","align":"top"}"#;
+        let n: NewTabConfig = serde_json::from_str(legacy).unwrap();
+        assert_eq!(n.background, "https://example.com/bg.jpg");
+        assert!(!n.show_search);
+        assert_eq!(n.greeting, "Salut");
+        assert_eq!(n.align, "top");
+        assert!(n.clock_24h);
+        assert!(!n.clock_seconds);
+        assert_eq!(n.clock_size, 64.0);
+        assert!(n.show_date);
+        assert!(!n.show_calendar);
+        assert!(!n.show_media);
+        assert!(!n.show_stats);
+        assert!(!n.show_custom_widget);
+        assert_eq!(n.custom_widget_mode, "notes");
+        assert!(n.custom_widget_title.is_empty());
+        assert!(n.custom_widget_notes.is_empty());
+        assert!(n.custom_widget_html.is_empty());
     }
 }
