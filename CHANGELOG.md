@@ -5,7 +5,7 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
-## [Non publié]
+## [0.2.3] — 2026-12-21
 
 ### Ajouté
 - **Variables de bienvenue documentées & multi-lignes** : grille descriptive cliquable dans **Paramètres → Page d'accueil** (description + aperçu en infobulle pour chaque variable) et prise en charge de `\n`, `{br}` et de la touche Entrée dans le message de bienvenue.
