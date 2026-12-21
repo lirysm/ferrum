@@ -5,6 +5,25 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ---
 
+## [0.3.0] — 2026-12-21
+
+### Ajouté
+- **Popup de recherche (`Ctrl+T`) transparente avec flou Acrylic natif** : hébergée dans une fenêtre flottante transparente dédiée (`palette_win`) avec choix entre **flou Acrylic Windows 11** (`DWMSBT_TRANSIENTWINDOW` + `DwmExtendFrameIntoClientArea`) et **transparence nette sans flou**, plus opacité réglable (`8 %` à `100 %`).
+- **Personnalisation avancée de la popup `Ctrl+T`** :
+  - Couleurs dédiées (fond, bordure, surbrillance de sélection, texte principal, icônes, URLs) et épaisseur de bordure (`0` à `3 px`).
+  - URLs en ligne ou empilées sous le titre, taille de police dédiée (`9` à `18 px`) et **séparateur titre / URL personnalisable** avec préréglages (`—`, `·`, `•`, `/`, `|`, `›`, `Aucun`).
+  - Étiquette de mode (« Nouvel onglet » / « Commandes ») **masquée par défaut** (réactivable dans les paramètres), plus interrupteurs pour la loupe et les titres de groupes.
+- **Refonte complète des paramètres (`ferrum://settings`)** :
+  - Rail de navigation groupé (`Interface`, `Navigation`, `Protection`, `Avancé`) avec icônes monochromes sobres et compatibilité des anciennes ancres (`#behavior`, `#language`, `#data`).
+  - **Recherche globale instantanée** (`/`) permettant de sauter directement vers la carte concernée avec surbrillance.
+  - Présentation en cartes structurées avec contrôles segmentés, 7 tuiles de thèmes alignées sur une ligne, grille de couleurs lisible en 2 colonnes, aperçu interactif de la popup sur scène translucide, création visuelle de profils (pastilles couleur + grille d'icônes) et raccourcis clavier filtrables et classés par catégorie.
+
+### Corrigé
+- **Contraste adaptatif sur fonds clairs assombris ou floutés** : dans `ui/bg.js`, l'assombrissement (`dim`) est désormais composé en espace **sRGB avant linéarisation WCAG** (un fond blanc assombri à `65 %` donne une luminance réelle de `~0.10`, classé sombre → icônes blanches `#f5f7fa` bien lisibles). Prise en compte du flou (`blur`) et de la couleur de fond derrière les images semi-transparentes, ainsi que du contraste de `.homebar` sur cadres raccordés.
+- **Auto-hauteur des overlays flottants** : les panneaux bloqueur, menus contextuels, favoris et profils s'ajustent exactement à la hauteur de leur contenu sans espace vide.
+
+---
+
 ## [0.2.3] — 2026-12-21
 
 ### Ajouté
